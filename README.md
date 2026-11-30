@@ -51,7 +51,8 @@ says so.
   the Graphics tab's Copy Frames to RAM option that turns it back on (`docs/render_to_ram.md`).
 - `src/mouse_look.cpp`: the mouse turning the player's view directly, as in a PC shooter, instead of being made into
   the stick, and a look up and down that stays where the stick leaves it, in place of one that springs back
-  (`turok::add_mouse_motion`, `turok_spring_look`, `docs/mouse_look.md`), and the General tab's
+  (`turok::add_mouse_motion`, `turok_spring_look`, `docs/mouse_look.md`), with the General tab's Look Spring to have
+  the stick's look spring back as on the console (`turok::add_look_spring_option`), and the General tab's
   Stick Sensitivity, which scales how fast the stick turns the view (`turok::add_stick_sensitivity_option`,
   `turok_stick_sensitivity`).
 - `src/frame_pacing.cpp`: a frame started a retrace before the one it is swapped in at, instead of right after the swap
@@ -96,6 +97,8 @@ Anything else the games share comes here when a change needs it in more than one
   (`docs/widescreen.md`). A game that runs without RT64's copy of each frame into RDRAM passes its Graphics tab to
   `turok::add_copy_frames_option` (`docs/render_to_ram.md`). Its `get_input` hands the mouse's movement to `turok::add_mouse_motion`, and it hooks
   its look code with `turok_spring_look` (`docs/mouse_look.md`).
+  It passes its General tab to `turok::add_look_spring_option`, whose Original gives back the stick's own look up
+  and down, springing back level (`docs/mouse_look.md`).
   One with Stick Sensitivity passes its General tab to `turok::add_stick_sensitivity_option` and hooks where its look
   code reads the stick to multiply it by `turok_stick_sensitivity()` (`docs/mouse_look.md`).
   A game whose frames are paced by the retraces hooks its frame's start with `turok_start_frame_late`, the end of its

@@ -46,6 +46,14 @@ start of a level), or when the look has not run for half a second (a cinematic, 
 the look is not running (the pause menu, the menus between levels) is dropped too, so it does not turn the view when
 the player comes back.
 
+## Look Spring
+
+Holding the look is the engine's, and some players want the game's own back. The General tab's Look Spring
+(`turok::add_look_spring_option`, Off by default) does that at Original: the hook leaves the stick's target as the game
+made it, so the view eases towards the stick and springs back level when it is let go, as on the console. The mouse
+still turns the view at once and holds it: what it has moved is kept apart and added to the game's target, so the stick
+springs the view back to where the mouse left it, not to level. A game without the option holds the look.
+
 ## The stick's sensitivity
 
 The stick turns the view as fast as each game's own look code turns it, and some pads' sticks feel too slow or too
