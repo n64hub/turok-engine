@@ -13,6 +13,9 @@
 // (add_stick_sensitivity_option): a game's hooks multiply the stick's deflection by turok_stick_sensitivity where its
 // look code reads it to turn and to look up and down, so the view turns faster or slower for the same push, and faster
 // than the game's own at a full push, while the menus, which read the stick apart from the look, move as they did.
+//
+// The General tab's Look Spring (add_look_spring_option) gives back the game's own look up and down: at Original the
+// stick's look eases and springs back level as on the console, around where the mouse holds the view.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -21,6 +24,7 @@
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #include "recomp.h"
 #include "recompui/config.h"
@@ -50,6 +54,20 @@ namespace {
     const std::string stick_sensitivity_option = "stick_sensitivity";
     // The setting, as a factor: read from the config at each change, so the look reads a float a frame.
     std::atomic<float> stick_sensitivity{ 1.0f };
+
+    enum class LookSpring {
+        Off,
+        Original,
+        OptionCount
+    };
+    const std::vector<recomp::config::ConfigOptionEnumOption> look_spring_options = {
+        {LookSpring::Off, "Off", "Off"},
+        {LookSpring::Original, "Original", "Original"},
+    };
+    const std::string look_spring_option = "look_spring";
+    // Whether the stick's look springs back (Original): read from the config at each change, so the look reads a bool
+    // a frame. Off, holding the look, until a game adds the option and its saved value is read.
+    std::atomic<bool> look_springs{ false };
 
     // An angle the game springs back to 0 when the stick is let go, held where the stick and the mouse leave it, and
     // when its hook last ran. Each is the game thread's alone.
@@ -140,6 +158,30 @@ void turok::add_stick_sensitivity_option(recomp::config::Config& general) {
         });
 }
 
+void turok::add_look_spring_option(recomp::config::Config& general) {
+    general.add_enum_option(
+        look_spring_option,
+        "Look Spring",
+        "What the view does when the control stick lets go of a look up or down."
+        "<br/>"
+        "<b>Off:</b> the stick tilts the view up and down at once, and it stays where the stick leaves it. "
+        "<b>Original:</b> the view eases towards the stick and springs back level when it is let go, as on the console."
+        "<br/>"
+        "The mouse holds the view where it leaves it either way.",
+        look_spring_options,
+        LookSpring::Off
+    );
+    // Called on load too, with the saved value, and at each change, a preview's included: the look reads it a frame at
+    // a time and nothing is lost going back.
+    general.add_option_change_callback(look_spring_option,
+        [](recomp::config::ConfigValueVariant cur_value, recomp::config::ConfigValueVariant,
+           recomp::config::OptionChangeContext) {
+            if (const uint32_t* value = std::get_if<uint32_t>(&cur_value)) {
+                look_springs.store(static_cast<LookSpring>(*value) == LookSpring::Original);
+            }
+        });
+}
+
 extern "C" float turok_stick_sensitivity(void) {
     return stick_sensitivity.load(std::memory_order_relaxed);
 }
@@ -152,6 +194,10 @@ namespace {
     // the game's own limits, and the angle moves with it, at once, and stays where they leave it. It's let go when
     // the game itself set the angle to 0 (a respawn, a level's start, the head turned back into the body as the
     // player leaves a ladder) or the player was away.
+    //
+    // With Look Spring at Original the stick's look is the game's own: held is the mouse's turn alone, and the game's
+    // target, from the stick, is moved by it, so the view eases towards the stick and springs back to where the mouse
+    // left it.
     void hold(uint8_t* rdram, Spring& spring, bool away, float seconds, uint32_t address, float scale, float turn,
         gpr* target_reg, float min, float max) {
         float angle = read_float(rdram, address);
@@ -159,15 +205,18 @@ namespace {
             spring.held = 0.0f;
         }
         float target = register_float(target_reg);
-        float tilt = target > 0.0f ? target / max : target < 0.0f ? target / -min : 0.0f;
-        turn += tilt * kStickRate * scale * seconds;
+        bool springs = look_springs.load(std::memory_order_relaxed);
+        if (!springs) {
+            float tilt = target > 0.0f ? target / max : target < 0.0f ? target / -min : 0.0f;
+            turn += tilt * kStickRate * scale * seconds;
+        }
         float held = std::clamp(spring.held + turn, min, max);
         float moved = held - spring.held;
         spring.held = held;
         if (moved != 0.0f) {
             write_float(rdram, address, std::clamp(angle + moved, min, max));
         }
-        set_register_float(target_reg, spring.held);
+        set_register_float(target_reg, springs ? std::clamp(target + spring.held, min, max) : spring.held);
     }
 }
 

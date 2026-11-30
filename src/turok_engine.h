@@ -75,6 +75,11 @@ namespace turok {
     // mouse_look.cpp: the General tab's Stick Sensitivity option (100%, the game's own, by default), which
     // turok_stick_sensitivity reads. With the General tab, before the config is finalized.
     void add_stick_sensitivity_option(recomp::config::Config& general);
+
+    // mouse_look.cpp: the General tab's Look Spring option (Off by default): at Original the stick's look up and down
+    // is the game's own, easing and springing back level, where Off holds it. With the General tab, before the config
+    // is finalized.
+    void add_look_spring_option(recomp::config::Config& general);
 }
 
 // The natives a game names in its syms or calls from its N64Recomp hooks.
