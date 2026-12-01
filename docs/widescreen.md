@@ -251,3 +251,10 @@ returns nonzero, and the hook moves them into the world again as the game did (`
 without a streak with its corners 5490 and 6460 units to each side; at 10040 it wrapped on 5 frames of 606. At a
 Field of View of 150% on Port of Adia's dock, turning a full circle looking up, the culling's width had the sky streaked
 on its texture's jumps 20 times in 634 frames at 16:9; narrowed, none in about 600 at 16:9 or 21:9.
+
+Turok 3 draws its sky from the same pyramid (`func_00294738`, after the camera's `func_0028E8B8` has moved it into the
+world) and doesn't hook `turok_narrow_frustum`: its texture is 1.6 to a world unit, half Turok 2's, and its sky doesn't
+streak at the culling's width. In the Breach the camera's far distance (its 0x528) is 768, and the corners reach about
+1700 units to each side at 16:9 and 4440 at 32:9, the 80 degrees. With the far distance held at 2000, 4000 and 8000
+units, the corners more than 20000 units out at 32:9, the sky through the roof stayed smooth, without a streak or a
+jump, while the player turned looking up.
