@@ -102,3 +102,27 @@ ladder.
 |---|---|---|---|---|---|
 | Turok 3 | func_002D26F4 | 0x002D280C | s0 + 0xDD4 (turn) | a1 | -3.4907, 3.4907 |
 | Turok 3 | func_002D26F4 | 0x002D286C | s0 + 0xDD0 (pitch) | a1 | -pi/2, pi/2 |
+
+## The weapon wheel
+
+Turok 3 changes weapon on a wheel: holding A or B opens it, and the stick pushed past a dead zone points at one of its
+eight slots. The mouse, which turns the view instead of being added to the stick, gave the wheel nothing, so a mouse
+player could only pick a weapon with the keys bound to the stick. The view doesn't turn while the wheel is open: the
+wheel sets a flag in the player's struct (+0x1354) as it opens, and the look code returns at its start while it's set.
+
+`turok_wheel_pointer` gives the wheel the mouse. A game calls it where the wheel reads the stick, once a frame while the
+wheel is open, and the mouse's movement since the last frame, which the look isn't taking, moves a pointer out from the
+wheel's centre, up to 100 counts out (5 mm at 1000 counts an inch and the default 50% Mouse Sensitivity). Past half of
+that the pointer points at a slot: the call returns its direction, and the game uses it in place of the stick's. The
+pointer stays out where the mouse leaves it, so the slot stays chosen as it does with the stick, and a move back across
+the centre points the other way. The stick pushed past the wheel's dead zone chooses instead and takes the pointer
+back to the centre, so the stick's choice stands once it's let go. The pointer starts at the centre each time the wheel
+opens.
+
+| Game | Wheel's slot | Hook before | Stick | Dead zone |
+|---|---|---|---|---|
+| Turok 3 | func_002C4508 | 0x002C4538 | x in a0 (and a3, unsigned), y in a1 (a2) | x² + y² < 3600, in v0 |
+
+Turok 3's slot is the stick's direction by its signs, a diagonal where its |x| and |y| are within 56 of each other: the
+hook gives the pointer's direction 104 long, at which the eight slots each take an eighth of the circle. Its hook is
+also the one that swaps the stick's up and down back for the wheel (the game's `us.toml`), which it does first.

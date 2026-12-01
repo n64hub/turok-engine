@@ -54,7 +54,8 @@ says so.
   (`turok::add_mouse_motion`, `turok_spring_look`, `docs/mouse_look.md`), with the General tab's Look Spring to have
   the stick's look spring back as on the console (`turok::add_look_spring_option`), and the General tab's
   Stick Sensitivity, which scales how fast the stick turns the view (`turok::add_stick_sensitivity_option`,
-  `turok_stick_sensitivity`).
+  `turok_stick_sensitivity`), and the mouse pointing at a weapon wheel's slot as the stick does
+  (`turok_wheel_pointer`).
 - `src/frame_pacing.cpp`: a frame started a retrace before the one it is swapped in at, instead of right after the swap
   before it, so it reads the pad and moves the world a retrace (17 ms) later and is shown at the same retrace
   (`turok_start_frame_late`, `turok_frame_sent`, `turok_retrace`, `docs/input_lag.md`); a frame sent as more than one
@@ -101,6 +102,8 @@ Anything else the games share comes here when a change needs it in more than one
   and down, springing back level (`docs/mouse_look.md`).
   One with Stick Sensitivity passes its General tab to `turok::add_stick_sensitivity_option` and hooks where its look
   code reads the stick to multiply it by `turok_stick_sensitivity()` (`docs/mouse_look.md`).
+  One with a weapon wheel chosen with the stick hooks where it reads the stick with `turok_wheel_pointer`
+  (`docs/mouse_look.md`).
   A game whose frames are paced by the retraces hooks its frame's start with `turok_start_frame_late`, the end of its
   frame with `turok_frame_sent` and its retrace handler with `turok_retrace`, and presents early (`docs/input_lag.md`);
   where a frame can be sent as more than one task, it gives each frame's count of tasks to `turok_frame_tasks` before

@@ -16,6 +16,10 @@
 //
 // The General tab's Look Spring (add_look_spring_option) gives back the game's own look up and down: at Original the
 // stick's look eases and springs back level as on the console, around where the mouse holds the view.
+//
+// While a weapon wheel is open the look doesn't run, and the mouse points at the wheel's slots instead
+// (turok_wheel_pointer): its movement moves a pointer out from the wheel's centre, whose direction a game's hook gives
+// the wheel as the stick's.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -245,4 +249,59 @@ extern "C" void turok_spring_pitch(uint8_t* rdram, uint32_t pitch, float scale, 
     bool away;
     take(pitch_spring, nullptr, &dy, away, seconds);
     hold(rdram, pitch_spring, away, seconds, pitch, scale, -dy * kRadiansPerCount * scale, target, min, max);
+}
+
+namespace {
+    // The weapon wheel's pointer: how far out the mouse can take it from the wheel's centre, in counts as
+    // add_mouse_motion has them (5 mm at 1000 counts an inch and the default 50% Mouse Sensitivity), and how far out
+    // it points at a slot, half of that. A move back across the centre points the other way.
+    constexpr float kWheelReach = 100.0f;
+    constexpr float kWheelPoints = 50.0f;
+
+    // Where the pointer is, x to the right and y up, and when the wheel last asked for it: the game thread's alone.
+    float wheel_x = 0.0f;
+    float wheel_y = 0.0f;
+    Clock::time_point last_wheel{};
+}
+
+extern "C" uint32_t turok_wheel_pointer(uint32_t stick_pushed, float* x, float* y) {
+    float dx, dy;
+    {
+        std::lock_guard lock{ mutex };
+        Clock::time_point now = Clock::now();
+        // A wheel opened again starts with the pointer at its centre.
+        if (now - last_wheel > kStale) {
+            wheel_x = 0.0f;
+            wheel_y = 0.0f;
+        }
+        last_wheel = now;
+        // The movement is the wheel's while it's open (the games' look doesn't run then), and kept as the look's is.
+        last_look = now;
+        dx = pending_x;
+        dy = pending_y;
+        pending_x = 0.0f;
+        pending_y = 0.0f;
+    }
+    // The stick out of its dead zone chooses, and the pointer goes back to the centre, so the stick's choice stands
+    // once it's let go.
+    if (stick_pushed != 0) {
+        wheel_x = 0.0f;
+        wheel_y = 0.0f;
+        return 0;
+    }
+    // The mouse moved up (dy below 0) points up.
+    wheel_x += dx;
+    wheel_y -= dy;
+    float length = std::sqrt(wheel_x * wheel_x + wheel_y * wheel_y);
+    if (length > kWheelReach) {
+        wheel_x *= kWheelReach / length;
+        wheel_y *= kWheelReach / length;
+        length = kWheelReach;
+    }
+    if (length < kWheelPoints) {
+        return 0;
+    }
+    *x = wheel_x / length;
+    *y = wheel_y / length;
+    return 1;
 }
