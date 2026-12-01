@@ -105,10 +105,15 @@ ladder.
 
 ## The weapon wheel
 
-Turok 3 changes weapon on a wheel: holding A or B opens it, and the stick pushed past a dead zone points at one of its
-eight slots. The mouse, which turns the view instead of being added to the stick, gave the wheel nothing, so a mouse
-player could only pick a weapon with the keys bound to the stick. The view doesn't turn while the wheel is open: the
-wheel sets a flag in the player's struct (+0x1354) as it opens, and the look code returns at its start while it's set.
+Turok 2 and Turok 3 change weapon on a wheel: holding A or B opens it, and the stick pushed past a dead zone points at
+one of its eight slots. The mouse, which turns the view instead of being added to the stick, gave the wheel nothing, so
+a mouse player could only pick a weapon with the keys bound to the stick. The view doesn't turn while the wheel is
+open: the wheel sets a flag in the player's struct (Turok 2's +0x1284, Turok 3's +0x1354) as it opens, and the look
+code returns at its start while it's set. The wheel asks for its slot only while it's open, so the pointer takes the
+mouse's movement only while the look isn't running.
+
+Turok 1 has no wheel: A and B step to the next or the previous weapon the player has (func_80058ABC, from the player's
+control on foot), the stick plays no part in it, and the look keeps turning meanwhile, so there is nothing to hook.
 
 `turok_wheel_pointer` gives the wheel the mouse. A game calls it where the wheel reads the stick, once a frame while the
 wheel is open, and the mouse's movement since the last frame, which the look isn't taking, moves a pointer out from the
@@ -121,8 +126,11 @@ opens.
 
 | Game | Wheel's slot | Hook before | Stick | Dead zone |
 |---|---|---|---|---|
+| Turok 2 | func_0024B88C | 0x0024B8BC | x in a0 (and a3, unsigned), y in a1 (a2) | x² + y² < 3600, in v0 |
 | Turok 3 | func_002C4508 | 0x002C4538 | x in a0 (and a3, unsigned), y in a1 (a2) | x² + y² < 3600, in v0 |
 
-Turok 3's slot is the stick's direction by its signs, a diagonal where its |x| and |y| are within 56 of each other: the
-hook gives the pointer's direction 104 long, at which the eight slots each take an eighth of the circle. Its hook is
-also the one that swaps the stick's up and down back for the wheel (the game's `us.toml`), which it does first.
+The slot is the stick's direction by its signs, a diagonal where its |x| and |y| are within a margin of each other:
+46 in Turok 2 and 56 in Turok 3. The hook gives the pointer's direction at the length where that margin falls halfway
+between a side and a diagonal (the margin over cos 22.5° - sin 22.5°): 85 long in Turok 2 and 104 in Turok 3, at which
+the eight slots each take an eighth of the circle. Each game's hook is also the one that swaps the stick's up and down
+back for the wheel (the game's `us.toml`), which it does first.
