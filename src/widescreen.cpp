@@ -272,13 +272,18 @@ bool turok::widescreen_active() {
 constexpr float kCullingMarginDegrees = 20.0f;
 constexpr float kCullingMaxDegrees = 80.0f;
 
+// How far past the picture's sides the sky reaches (turok_narrow_frustum): a frame of the game's own turn of the stick,
+// for the frames RT64 draws between the game's.
+constexpr float kSkyMarginDegrees = 8.0f;
+
 // How many times wider than its own a view's culling is let through: own is the tangent of half its own width (the
 // 4:3 view the game culls to), and it is widened to the picture, which RT64 widens to the window's aspect ratio with
 // Expand (never narrower than 4:3), and the margin past each side. With Expand off it is widened by the margin alone
 // while frames are drawn between the game's, and not at all at the game's own rate. The culling was a fixed 21:9
 // before, whatever the window: a 4:3 window drew the world out past its sides where nobody sees it, and a 32:9 one
-// stopped drawing it a good way short of its edges.
-static float culling_scale(float own) {
+// stopped drawing it a good way short of its edges. margin is the angle past each side, kCullingMarginDegrees for the
+// culling.
+static float culling_scale(float own, float margin = kCullingMarginDegrees) {
     const bool wide = turok::widescreen_active();
     if (!(own > 0.0f) || (!wide && !interpolating())) {
         return 1.0f;
@@ -292,7 +297,7 @@ static float culling_scale(float own) {
         }
     }
     constexpr float kRadians = 3.14159265f / 180.0f;
-    const float half = std::min(std::atan(own * picture) + kCullingMarginDegrees * kRadians, kCullingMaxDegrees * kRadians);
+    const float half = std::min(std::atan(own * picture) + margin * kRadians, kCullingMaxDegrees * kRadians);
     return std::max(1.0f, std::tan(half) / own);
 }
 
@@ -368,7 +373,24 @@ extern "C" void turok_widen_culling(uint8_t* rdram, uint32_t matrix) {
 // widened picture had the level missing at its sides, whatever the matrix let through. Each point's x (a float, every
 // 12 bytes from points, the eye's 0) is scaled as turok_widen_culling scales the matrix, from the pyramid's own half
 // width, a far corner's x over its depth, so the pyramid takes in what the window shows.
+static uint32_t frustum_points = 0; // the pyramid turok_widen_frustum last widened, for turok_narrow_frustum
+static float frustum_own = 0.0f;    // its own half width, a far corner's x over its depth
+static float frustum_scale = 1.0f;  // and what its x was scaled by
+
+static void scale_frustum(uint8_t* rdram, uint32_t points, uint32_t count, float scale) {
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t a = points + i * 12;
+        float f;
+        uint32_t bits = (uint32_t)MEM_W(0, (gpr)(int32_t)a);
+        std::memcpy(&f, &bits, sizeof(f));
+        f *= scale;
+        std::memcpy(&bits, &f, sizeof(f));
+        MEM_W(0, (gpr)(int32_t)a) = (int32_t)bits;
+    }
+}
+
 extern "C" void turok_widen_frustum(uint8_t* rdram, uint32_t points, uint32_t count) {
+    frustum_points = 0;
     if (points == 0) {
         return;
     }
@@ -387,15 +409,34 @@ extern "C" void turok_widen_frustum(uint8_t* rdram, uint32_t points, uint32_t co
     if (kScale == 1.0f) {
         return;
     }
-    for (uint32_t i = 0; i < count; i++) {
-        uint32_t a = points + i * 12;
-        float f;
-        uint32_t bits = (uint32_t)MEM_W(0, (gpr)(int32_t)a);
-        std::memcpy(&f, &bits, sizeof(f));
-        f *= kScale;
-        std::memcpy(&bits, &f, sizeof(f));
-        MEM_W(0, (gpr)(int32_t)a) = (int32_t)bits;
+    scale_frustum(rdram, points, count, kScale);
+    frustum_points = points;
+    frustum_own = own;
+    frustum_scale = kScale;
+}
+
+// The sky. Turok 2's and Turok 3's camera draws its sky from the same pyramid, moved into the world: the eye and the
+// four far corners are laid flat at the sky's height and drawn as four triangles, eye to corner to corner, whose
+// vertices and texture coordinates the game stores in 16 bits, the texture's from the vertices' world x and z
+// (Turok 2's func_00282340, 3.2 units a world unit, a vertex's tile taken off only once a triangle is a whole tile,
+// 10240, from the origin). The culling's width, its margin and all, took the corners as far as tan(80 degrees), 5.7
+// times their depth, at a Field of View of 150%, and a triangle's texture coordinates wrapped past 16 bits: the sky
+// showed streaks of its texture stretched across it, jumping from one look to another at a few headings of a full
+// turn. Once the planes and box are taken from the widened pyramid, its points (still at points, in the camera's own
+// space) are scaled back to the picture's width and kSkyMarginDegrees past it, and the game's hook moves them into the
+// world again for the sky. Nonzero when it changed them, so the game moves them; zero when points isn't the pyramid
+// turok_widen_frustum widened this frame, or it wasn't widened past that.
+extern "C" uint32_t turok_narrow_frustum(uint8_t* rdram, uint32_t points, uint32_t count) {
+    if (points == 0 || points != frustum_points) {
+        return 0;
     }
+    frustum_points = 0;
+    const float kScale = culling_scale(frustum_own, kSkyMarginDegrees) / frustum_scale;
+    if (kScale == 1.0f) {
+        return 0;
+    }
+    scale_frustum(rdram, points, count, kScale);
+    return 1;
 }
 
 // The border: a vertical G_FILLRECT at most 4 pixels wide, a quarter of the screen high or more, at its left or right
