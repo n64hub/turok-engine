@@ -112,6 +112,9 @@ extern "C" {
     // widescreen.cpp: the camera's view pyramid in its own space (count points of three floats, at points), widened as
     // the matrix is before it's moved into the world.
     void turok_widen_frustum(uint8_t* rdram, uint32_t points, uint32_t count);
+    // widescreen.cpp: the same pyramid, once its planes and box are taken, narrowed to the picture's width for the sky
+    // drawn from it; nonzero when it changed, and the game moves it into the world again.
+    uint32_t turok_narrow_frustum(uint8_t* rdram, uint32_t points, uint32_t count);
     // mouse_look.cpp, from a game's hook in its look code, which runs once a frame while the player has control: the
     // mouse's movement since then added to the player's yaw (a float at yaw, in radians times yaw_scale, growing to
     // the right) and pitch (at pitch, radians times pitch_scale, growing upwards), the pitch kept within [pitch_min,

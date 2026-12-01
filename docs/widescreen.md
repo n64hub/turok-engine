@@ -235,3 +235,19 @@ at its stack's 0x18, is in Rage Wars' `func_00234DC0`, which needs no hook: its 
 vertical one times the aspect, in degrees, so at the game's field of view they reach about 67 degrees to each side,
 wider than a 21:9 picture, and with them narrowed to a quarter of that its arenas were drawn the same out to a 21:9
 window's sides while turning.
+
+The sky is drawn from the same pyramid. Once the planes and box are taken from it, Turok 2's camera moves it into the
+world (its camera's 0x24C) and draws the sky from it (`func_00282340`): the eye and the four far corners laid flat at
+the sky's height, four triangles from the eye, whose vertices and texture coordinates it stores in 16 bits, the
+texture's 3.2 to a world unit. The culling's width took the corners as far as 80 degrees to each side, five or six times
+their depth, at a Field of View past about 130%, and the triangles' texture coordinates wrapped: the sky showed its
+texture in streaks stretched across it, which jumped from one look to another at a few headings while the player turned
+looking above the horizon. So the game hooks its camera once the planes and box are taken and calls
+`turok_narrow_frustum` with the points' address and count, as for `turok_widen_frustum`: the points are scaled back to
+the picture's width and 8 degrees past it (a game frame's turn of the stick, for RT64's frames between), the corners
+reaching 7680 units to each side at most; past that the margin goes first, and then the whole pyramid is drawn in
+towards the eye in the picture's shape, so the sky still covers the picture, ending nearer. Where it changed them it
+returns nonzero, and the hook moves them into the world again as the game did (`func_0020F908`). Turok 2's sky drew
+without a streak with its corners 5490 and 6460 units to each side; at 10040 it wrapped on 5 frames of 606. At a
+Field of View of 150% on Port of Adia's dock, turning a full circle looking up, the culling's width had the sky streaked
+on its texture's jumps 20 times in 634 frames at 16:9; narrowed, none in about 600 at 16:9 or 21:9.
