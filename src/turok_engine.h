@@ -130,6 +130,13 @@ extern "C" {
     // angle towards. Each takes its own axis of the mouse's movement, and the pitch held is turok_spring_look's own.
     void turok_spring_turn(uint8_t* rdram, uint32_t angle, float scale, gpr* target, float min, float max);
     void turok_spring_pitch(uint8_t* rdram, uint32_t pitch, float scale, gpr* target, float min, float max);
+    // mouse_look.cpp, from a game's hook where a weapon wheel chooses its slot from the stick, once a frame while it's
+    // open (the look doesn't run then): the mouse's movement since then moves a pointer out from the wheel's centre,
+    // and once it's far enough out its direction (x to the right, y up, of length 1) is written to x and y, in place of
+    // the stick's, and 1 returned; 0 while it's nearer the centre. stick_pushed: the stick is past the wheel's dead
+    // zone, which chooses instead and takes the pointer back to the centre (0 returned). The pointer starts at the
+    // centre each time the wheel opens.
+    uint32_t turok_wheel_pointer(uint32_t stick_pushed, float* x, float* y);
     // mouse_look.cpp, from a game's hooks in its look code where it reads the stick's deflection to turn or look by:
     // what the deflection is multiplied by, the Stick Sensitivity setting (1 at 100%, and 1 in a game without it).
     float turok_stick_sensitivity(void);
