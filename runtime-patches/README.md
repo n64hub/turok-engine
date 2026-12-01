@@ -52,5 +52,6 @@ applied a patch since edited, renamed or removed takes the new one without being
   there. Turok 2 presents early only while it runs a frame per two retraces (`src/frame_pacing.cpp`).
 
 A patch is made on the commit the game's submodule pins, which is the upstream commit N64Recomp-browser's patches are
-on, after those patches: these are made for N64Recomp-browser v0.266.0 on. When N64Recomp-browser moves, check each
-still applies (`git apply --check` in that folder after its own patches).
+on, after those patches: these are made for N64Recomp-browser v0.266.0 on, and `RecompFrontend-2` for the one that
+adds the Graphics tab's Texture LOD (RecompFrontend 08b3685) on, which changes the lines beside it. When
+N64Recomp-browser moves, check each still applies (`git apply --check` in that folder after its own patches).
