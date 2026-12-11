@@ -53,5 +53,7 @@ applied a patch since edited, renamed or removed takes the new one without being
 
 A patch is made on the commit the game's submodule pins, which is the upstream commit N64Recomp-browser's patches are
 on, after those patches: these are made for N64Recomp-browser v0.266.0 on, and `RecompFrontend-2` for the one that
-adds the Graphics tab's Texture LOD (RecompFrontend 08b3685) on, which changes the lines beside it. When
+adds the Graphics tab's Texture LOD (RecompFrontend 08b3685) on, which changes the lines beside it. `RecompFrontend-2`'s
+hunks stand on lines v0.322.0's Texture Filtering and newest-frame-first presents leave as they were, so it applies
+both before that tag and on it, and a game can move onto the tag after the engine's CI has built its main. When
 N64Recomp-browser moves, check each still applies (`git apply --check` in that folder after its own patches).

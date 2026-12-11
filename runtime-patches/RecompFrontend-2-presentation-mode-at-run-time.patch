@@ -1,45 +1,45 @@
 diff --git a/recompui/include/recompui/renderer.h b/recompui/include/recompui/renderer.h
-index 8f80235..586de87 100644
+index 07a1612..9db4f37 100644
 --- a/recompui/include/recompui/renderer.h
 +++ b/recompui/include/recompui/renderer.h
-@@ -73,6 +73,10 @@ namespace recompui {
-         };
-         void set_texture_lod(TextureLOD lod);
+@@ -92,6 +92,10 @@ namespace recompui {
+         bool RT64SamplePositionsSupported();
+         bool RT64HighPrecisionFBEnabled();
  
 +        // The presentation mode RT64 presents with from the next display list on, in place of the one the render context
 +        // was made with, for a game that wants another mode in some of its scenes.
 +        void set_presentation_mode(ultramodern::renderer::PresentationMode mode);
 +
-         RT64::UserConfiguration::Antialiasing RT64MaxMSAA();
-         bool RT64SamplePositionsSupported();
-         bool RT64HighPrecisionFBEnabled();
+         void trigger_texture_pack_update();
+         void enable_texture_pack(const recomp::mods::ModContext& context, const recomp::mods::ModHandle& mod);
+         void disable_texture_pack(const recomp::mods::ModHandle& mod);
 diff --git a/recompui/src/renderer/rt64_render_context.cpp b/recompui/src/renderer/rt64_render_context.cpp
-index 4d3ba4e..dd14935 100644
+index d40e3e9..48c4b7a 100644
 --- a/recompui/src/renderer/rt64_render_context.cpp
 +++ b/recompui/src/renderer/rt64_render_context.cpp
-@@ -26,6 +26,9 @@ static bool render_to_ram_late = false;
- static bool render_to_ram_late_depth_only = false;
- // Set by the Graphics tab on the UI's thread, read before each display list on the renderer's.
- static std::atomic<bool> texture_lod_scale = true;
+@@ -32,6 +32,9 @@ static std::atomic<bool> texture_filter_point = false;
+ 
+ static uint8_t DMEM[0x1000];
+ static uint8_t IMEM[0x1000];
 +// The presentation mode set_presentation_mode() last asked for, -1 once a render context has taken it. The context takes
 +// it at its next display list, on the thread that reads the mode.
 +static std::atomic<int> wanted_presentation_mode{ -1 };
  
- static uint8_t DMEM[0x1000];
- static uint8_t IMEM[0x1000];
-@@ -376,6 +379,11 @@ void renderer::RT64Context::send_dl(const OSTask* task) {
-         app->enhancementConfig.textureLOD.scale = texture_lod_scale;
+ struct TexturePackEnableAction {
+     std::string mod_id;
+@@ -390,6 +393,11 @@ void renderer::RT64Context::send_dl(const OSTask* task) {
          app->updateEnhancementConfig();
      }
+     app->state->rsp->reset();
 +    int wanted = wanted_presentation_mode.exchange(-1);
 +    if (wanted >= 0) {
 +        app->enhancementConfig.presentation.mode = to_rt64(static_cast<ultramodern::renderer::PresentationMode>(wanted));
 +        app->updateEnhancementConfig();
 +    }
-     app->state->rsp->reset();
      app->interpreter->loadUCodeGBI(task->t.ucode & 0x3FFFFFF, task->t.ucode_data & 0x3FFFFFF, true);
  #if defined(__EMSCRIPTEN__)
-@@ -554,6 +562,10 @@ std::unique_ptr<ultramodern::renderer::RendererContext> renderer::create_render_
+     sending_game_dl = true;
+@@ -567,6 +575,10 @@ std::unique_ptr<ultramodern::renderer::RendererContext> renderer::create_render_
      return std::make_unique<renderer::RT64Context>(rdram, window_handle, presentation_mode, developer_mode);
  }
  
