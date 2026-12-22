@@ -66,6 +66,13 @@ read back from RDRAM instead, at 1x, a row off, and never wider than 4:3, whatev
   image's edge, and one from the screen's top left corner a row lower too: the colour image doesn't say its height,
   and a full-screen scissor a column short is a row short too. A split screen's views at the right edge stop a column
   short as well (Split screen, below), and only their column is opened. The HUD's scissor reaches the window's right edge and the screen's bottom.
+  This walk goes into Turok 3's pieces as well, as the RSP runs them: a G_DL that pushes, to an address in the frame's
+  list, is followed there and back at the piece's G_ENDDL (one to a model's list in the game's data is passed over).
+  The screens on the Breach's walls are drawn in a piece, to a 128x128 image of their own, and the piece sets the
+  full-screen scissor (0,0)-(283,221) again after them; the world and the weapon after it are drawn under that one.
+  RT64 widens a projection only if its scissor spans the framebuffer's, which the HUD's makes 284 wide, so in each
+  frame that draws a wall screen, with that scissor left a column short, the weapon stays at 4:3, cut off at the old
+  right edge, and the world drawn after the screen ends there in black.
   RT64 then widens a rectangle that ends a pixel short of the scissor to it, as it does with "Fix LR with Scissor".
   It sizes a framebuffer by the rows drawn to it and writes back that many, so it now reads and writes all 360 rows
   of Turok 2's 480x360 framebuffers, which is their size: nothing past them is touched.
