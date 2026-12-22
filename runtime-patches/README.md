@@ -41,6 +41,12 @@ applied a patch since edited, renamed or removed takes the new one without being
   on the desktop, in a task that drew a HUD in a view (gEXSetAutoAnchor's mode 2, a draw call's `rectInView`). By the
   whole screen, Turok 2's and 3's views' world and weapon stayed in the 4:3 picture at 16:9 and 21:9 while their HUDs
   went out to the widened views' edges (`docs/widescreen.md`, Split screen). Other games' pairs are judged as before.
+- `rt64-7-2d-of-a-screen-wider-than-4-3.patch`: an extended GBI command, gEXSetLayoutRows (G_EX_SETLAYOUTROWS_V1, 0x35),
+  that says a frame's screen is wider than 4:3, how many rows it has, and that its 2D is laid out for a 4:3 one, as in
+  these games' 480x240 Letter Box resolution. RT64 then narrows the frame's rectangles that don't cover the screen, and
+  each projection shaped for a 4:3 view in a wider viewport, to their own shape, and places the 2D (automatic anchoring,
+  HUD Placement) by that screen's rows (`docs/widescreen.md`, A screen wider than 4:3). It lasts to the end of the
+  display list; a frame without it is drawn as before.
 - `RecompFrontend-1-msaa-8x.patch`: the Graphics tab's MS Anti-Aliasing offers 8X beside None, 2X and 4X, greyed out
   where the GPU can't take 8 samples, as 4X already is where it can't take 4. RT64 draws 8X with its own sample
   positions, as it does 2X and 4X; upstream RecompFrontend leaves the choice out. 2X stays the default. On a web page
@@ -55,5 +61,6 @@ A patch is made on the commit the game's submodule pins, which is the upstream c
 on, after those patches: these are made for N64Recomp-browser v0.266.0 on, and `RecompFrontend-2` for the one that
 adds the Graphics tab's Texture LOD (RecompFrontend 08b3685) on, which changes the lines beside it. `RecompFrontend-2`'s
 hunks stand on lines v0.322.0's Texture Filtering and newest-frame-first presents leave as they were, so it applies
-both before that tag and on it, and a game can move onto the tag after the engine's CI has built its main. When
-N64Recomp-browser moves, check each still applies (`git apply --check` in that folder after its own patches).
+both before that tag and on it, and a game can move onto the tag after the engine's CI has built its main. `rt64-7` is
+made with two lines of context (`git diff -U2`), so it applies both before and after RT64's console grain, which adds
+lines beside its own. When N64Recomp-browser moves, check each still applies (`git apply --check` in that folder after its own patches).
