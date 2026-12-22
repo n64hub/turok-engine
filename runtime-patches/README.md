@@ -63,4 +63,5 @@ adds the Graphics tab's Texture LOD (RecompFrontend 08b3685) on, which changes t
 hunks stand on lines v0.322.0's Texture Filtering and newest-frame-first presents leave as they were, so it applies
 both before that tag and on it, and a game can move onto the tag after the engine's CI has built its main. `rt64-7` is
 made with two lines of context (`git diff -U2`), so it applies both before and after RT64's console grain, which adds
-lines beside its own. When N64Recomp-browser moves, check each still applies (`git apply --check` in that folder after its own patches).
+lines beside its own. When N64Recomp-browser moves, check each still applies (`git apply --check` in that folder after
+its own patches).
