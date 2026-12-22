@@ -196,6 +196,45 @@ namespace {
         return in_frame;
     }
 
+    // The frame's own list read as the RSP runs it, up to end, each command handed to visit: as next_command, and also
+    // into its pieces. Turok 3 writes its list in pieces, each reached by a G_DL that pushes, back into the list it is
+    // writing (frame_list_end), and what it draws in a piece sets its own scissor: the screens on the Breach's walls,
+    // drawn to a 128x128 image of their own, set the full-screen scissor again after it, in the piece, and the weapon is
+    // drawn under that one. A G_DL that pushes, to an address in the frame's list before end, goes on there and comes
+    // back after it at the piece's G_ENDDL; one anywhere else (a model's list in the game's data) is passed over, as
+    // before. The RSP's own stack is as deep as kMaxDepth, and a list that goes round in a loop stops at kMaxSteps.
+    template <typename Visit>
+    void walk_run_order(uint8_t* rdram, uint32_t end, Visit visit) {
+        constexpr uint32_t kMaxDepth = 10;
+        constexpr uint32_t kMaxSteps = kMaxFrameBytes / 8 * 4;
+        uint32_t stack[kMaxDepth];
+        uint32_t depth = 0;
+        uint32_t a = frame_start;
+        for (uint32_t steps = 0; steps < kMaxSteps; steps++) {
+            if (a >= end) {
+                if (depth == 0) {
+                    return;
+                }
+                a = stack[--depth];
+                continue;
+            }
+            Command c = read(rdram, a);
+            uint32_t op = c.w0 >> 24;
+            if (op == dl_opcode && ((c.w0 >> 16) & 0xFF) == 0 && c.w1 >= frame_start && c.w1 < end && (c.w1 & 7) == 0 &&
+                depth < kMaxDepth) {
+                stack[depth++] = a + 8;
+                a = c.w1;
+                continue;
+            }
+            if (op == end_opcode && depth > 0) {
+                a = stack[--depth];
+                continue;
+            }
+            visit(a, c);
+            a = next_command(rdram, a, end);
+        }
+    }
+
     // The screen, from the G_SETSCISSORs the frame has set so far: the furthest right and the furthest down any of them
     // reaches, in 10.2 fixed point, are the screen's last column and row. A frame of one view sets a full-screen
     // scissor; a split screen sets one for each view, none of them the whole screen. Turok 2's two players are the top
@@ -232,27 +271,26 @@ namespace {
                 width = ((c.w0 & 0xFFF) + 1) * 4;
             }
         }
-        for (uint32_t a = frame_start; a < end; a = next_command(rdram, a, end)) {
-            Command c = read(rdram, a);
+        walk_run_order(rdram, end, [&](uint32_t a, Command c) {
             uint32_t op = c.w0 >> 24;
             if (op == 0xFF) { // G_SETCIMG
                 width = ((c.w0 & 0xFFF) + 1) * 4;
-                continue;
+                return;
             }
             if (op != 0xED) {
-                continue;
+                return;
             }
             uint32_t ulx = (c.w0 >> 12) & 0xFFF, uly = c.w0 & 0xFFF;
             uint32_t lrx = (c.w1 >> 12) & 0xFFF, lry = c.w1 & 0xFFF;
             if (width <= 4 || lrx != width - 4 || lry == 0 || lry + 4 > 0xFFF) {
-                continue;
+                return;
             }
             // A split screen's views at the screen's right edge stop a column short too, and only the column is
             // opened: their bottom is the view's, or where the game's split screen ends, a few rows above the screen's
             // (Turok 2's at row 357 of 360, Turok 3's at 219 of 222), as on the console.
             bool corner = ulx == 0 && uly == 0;
             MEM_W(4, (gpr)(int32_t)a) = (int32_t)((c.w1 & ~0xFFFFFFu) | (width << 12) | (corner ? lry + 4 : lry));
-        }
+        });
     }
 }
 
