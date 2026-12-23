@@ -106,6 +106,19 @@ median of 10 to 16 s), and a dump of the Linux build at 120 Hz, turning for 9.5 
 | v0.2.41, Skip Buffering | 360, 355 | 236, 237 | 90 a second | 21 of 247 | none |
 | The mark, Present Early | 358, 360 | 355, 359 | 113 a second | 8 of 272 | none |
 
+In both of those builds the map itself stepped at the game's 30 frames a second while the world behind it moved at the
+display's rate. The game's CPU moves some of the vertices of the wall lines and of the compass every frame as the view
+turns. RT64 doesn't pair a mesh that changed with the frame before's for that frame (`RT64_SKIP_PLACE_SWAPS`), and it
+took a mesh left unpaired as one that had just come, so the next frame's wasn't paired with it either, for as long as
+the map moved. RT64's fork at 97d8455 leaves such a mesh unpaired in the first frame it changes in and pairs it from
+the second on. In the same dump the compass then moves between the game's own frames in 284 of 284 game frames, where
+the mark's build moved it in 60 of 272, and 120 different pictures are shown a second. A wall line that comes onto the
+map or leaves it changes the count of vertices, and the map still steps there for a frame or two.
+
+A dump's own presents aren't evenly spaced: each game frame's last picture comes 14 to 16 ms after the one before it and
+the next 2 to 4 ms later, with the map closed too. A play that isn't dumped has none of that: its presents are 8.3 ms
+apart from the 5th to the 99th percentile and 8.7 at most, map open or closed.
+
 A tally of the frames in a play had two tasks only while the map was open, and one on the title, in the menus, the
 cutscenes and on foot.
 
