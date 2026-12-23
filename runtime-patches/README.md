@@ -60,6 +60,11 @@ applied a patch since edited, renamed or removed takes the new one without being
   stretch of their draw distance wasn't drawn, 13% of it in Turok 2's first level. The fog is full only at the far plane
   and at 90% where that stretch began, so scenery came in at a visible edge where the console fades it in. No triangle
   is clipped nearer than before, and rectangles and draws with the depth of G_ZS_PRIM are as they were.
+- `rt64-10-a-frame-that-goes-on-is-not-presented-early.patch`: with Present Early, RT64 presents a frame at the end of
+  each display list that drew to a framebuffer the screen shows. `State::setFrameGoesOn(true)`, given before a list that
+  isn't its frame's last, leaves the present to the list that ends the frame, so a frame sent as two lists goes out once
+  and whole (`docs/input_lag.md`, The map). It is a function, not a member to write: RecompFrontend compiles RT64's
+  `State` without the defines that give it some of its members, so what it writes past those lands in another place.
 - `RecompFrontend-1-msaa-8x.patch`: the Graphics tab's MS Anti-Aliasing offers 8X beside None, 2X and 4X, greyed out
   where the GPU can't take 8 samples, as 4X already is where it can't take 4. RT64 draws 8X with its own sample
   positions, as it does 2X and 4X; upstream RecompFrontend leaves the choice out. 2X stays the default. On a web page
@@ -69,6 +74,9 @@ applied a patch since edited, renamed or removed takes the new one without being
   takes it once, when the render context is made, and offers only `enable_instant_present()`, with no way back. The
   render context takes the mode at its next display list, on the thread that hands RT64 its lists, as RT64 reads it
   there. Turok 2 presents early only while it runs a frame per two retraces (`src/frame_pacing.cpp`).
+- `RecompFrontend-3-a-task-its-frame-goes-on-after.patch`: the render context reads `TASK_FRAME_GOES_ON` in a graphics
+  task's flags, a bit libultra leaves alone, and tells RT64 before it reads the task's list (`rt64-10`). The mark is in
+  the task, so it reaches RT64 with it, however many are queued; `turok_frame_goes_on` (`src/frame_pacing.cpp`) sets it.
 
 A patch is made on the commit the game's submodule pins, which is the upstream commit N64Recomp-browser's patches are
 on, after those patches: these are made for N64Recomp-browser v0.266.0 on, and `RecompFrontend-2` for the one that

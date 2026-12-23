@@ -1,0 +1,27 @@
+diff --git a/recompui/include/recompui/renderer.h b/recompui/include/recompui/renderer.h
+index 9db4f37..77bb132 100644
+--- a/recompui/include/recompui/renderer.h
++++ b/recompui/include/recompui/renderer.h
+@@ -96,6 +96,10 @@ namespace recompui {
+         // was made with, for a game that wants another mode in some of its scenes.
+         void set_presentation_mode(ultramodern::renderer::PresentationMode mode);
+ 
++        // In a graphics task's flags (OSTask_t::flags, a bit libultra leaves alone): the task isn't its frame's last, so
++        // with the Present Early mode the frame isn't presented at its end but at that of the task that ends it.
++        constexpr uint32_t TASK_FRAME_GOES_ON = 0x40000000;
++
+         void trigger_texture_pack_update();
+         void enable_texture_pack(const recomp::mods::ModContext& context, const recomp::mods::ModHandle& mod);
+         void disable_texture_pack(const recomp::mods::ModHandle& mod);
+diff --git a/recompui/src/renderer/rt64_render_context.cpp b/recompui/src/renderer/rt64_render_context.cpp
+index 48c4b7a..7376252 100644
+--- a/recompui/src/renderer/rt64_render_context.cpp
++++ b/recompui/src/renderer/rt64_render_context.cpp
+@@ -399,6 +399,7 @@ void renderer::RT64Context::send_dl(const OSTask* task) {
+         app->updateEnhancementConfig();
+     }
+     app->interpreter->loadUCodeGBI(task->t.ucode & 0x3FFFFFF, task->t.ucode_data & 0x3FFFFFF, true);
++    app->state->setFrameGoesOn((task->t.flags & TASK_FRAME_GOES_ON) != 0);
+ #if defined(__EMSCRIPTEN__)
+     sending_game_dl = true;
+ #endif

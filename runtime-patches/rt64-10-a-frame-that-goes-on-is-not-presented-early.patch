@@ -1,0 +1,41 @@
+diff --git a/src/hle/rt64_state.cpp b/src/hle/rt64_state.cpp
+index 7a8d99c..9764ba4 100644
+--- a/src/hle/rt64_state.cpp
++++ b/src/hle/rt64_state.cpp
+@@ -1125,6 +1125,10 @@ namespace RT64 {
+         dlCpuProfiler.end();
+     }
+ 
++    void State::setFrameGoesOn(bool goesOn) {
++        frameGoesOn = goesOn;
++    }
++
+     void State::fullSync() {
+         landRAMCopies(false);
+         flush();
+@@ -2323,7 +2327,7 @@ namespace RT64 {
+         
+         // Submit a presentation event instantly if applicable.
+         const bool presentEarly = !ext.presentQueue->viewRDRAM && (ext.enhancementConfig->presentation.mode == EnhancementConfiguration::Presentation::Mode::PresentEarly);
+-        if (presentEarly && (workload.fbPairCount > 0)) {
++        if (presentEarly && !frameGoesOn && (workload.fbPairCount > 0)) {
+             thread_local std::unordered_set<uint32_t> colorImageAddressSet;
+             colorImageAddressSet.clear();
+             
+diff --git a/src/hle/rt64_state.h b/src/hle/rt64_state.h
+index 643c056..a39a530 100644
+--- a/src/hle/rt64_state.h
++++ b/src/hle/rt64_state.h
+@@ -211,6 +211,12 @@ namespace RT64 {
+         void keepPendingRAMImage(Framebuffer *fb, uint32_t rowWidth, uint32_t rowEnd);
+         const uint8_t *keptRAM(uint32_t address, uint32_t byteCount) const;
+         void landRAMCopies(bool onlyIfReady);
++        // The display list being read isn't its frame's last: the frame goes on in the next one, so presenting early leaves
++        // it to that one's end. Set before each list (setFrameGoesOn()), for a game that sends a frame as several: by a
++        // function of RT64's own, as the program compiles this struct without the defines that give it some of its members
++        // and would write another place in it.
++        bool frameGoesOn = false;
++        void setFrameGoesOn(bool goesOn);
+         void fullSync();
+         void fullSyncFramebufferPairTiles(Workload &workload, FramebufferPair &fbPair, uint32_t &loadOpCursor, uint32_t &rdpTileCursor);
+         void listProcessBegin();
