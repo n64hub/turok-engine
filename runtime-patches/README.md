@@ -45,8 +45,8 @@ applied a patch since edited, renamed or removed takes the new one without being
   that says a frame's screen is wider than 4:3, how many rows it has, and that its 2D is laid out for a 4:3 one, as in
   these games' 480x240 Letter Box resolution. RT64 then narrows the frame's rectangles that don't cover the screen, and
   each projection shaped for a 4:3 view in a wider viewport, to their own shape, and places the 2D (automatic anchoring,
-  HUD Placement) by that screen's rows (`docs/widescreen.md`, A screen wider than 4:3). It lasts to the end of the
-  display list; a frame without it is drawn as before.
+  HUD Placement) by that screen's rows (`docs/widescreen.md`, A screen wider than 4:3). It holds for the frame, with any
+  other display list the frame has; a frame without it is drawn as before.
 - `RecompFrontend-1-msaa-8x.patch`: the Graphics tab's MS Anti-Aliasing offers 8X beside None, 2X and 4X, greyed out
   where the GPU can't take 8 samples, as 4X already is where it can't take 4. RT64 draws 8X with its own sample
   positions, as it does 2X and 4X; upstream RecompFrontend leaves the choice out. 2X stays the default. On a web page

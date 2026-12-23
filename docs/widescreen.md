@@ -107,6 +107,10 @@ judged by the screen's own rows, and so is the HUD's scissor and what counts as 
 a 512x240 framebuffer can fill the TV and be 4:3. In every other mode nothing is sent and nothing changes, nor outside
 Expand, where the picture is as on the N64.
 
+The command is in the frame's first display list and holds for the whole frame. Turok 2's map is a list of its own after
+it, and RT64 sets a frame of several lists up from the last one, so it looks for the command in all of them: by the
+map's alone, the HUD was wide again while the map was open.
+
 `turok::picture_aspect()` is the picture's shape, for a game that sizes something to cover it (Turok 3's menu backdrop):
 the window's, but 2:1 in a narrower window at that resolution.
 

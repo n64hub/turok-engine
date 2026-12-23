@@ -134,7 +134,7 @@ index e2cd9f3..bc59d95 100644
          } extended;
  
 diff --git a/src/hle/rt64_workload_queue.cpp b/src/hle/rt64_workload_queue.cpp
-index a5099b5..ab97ddf 100644
+index a5099b5..4dc3dc2 100644
 --- a/src/hle/rt64_workload_queue.cpp
 +++ b/src/hle/rt64_workload_queue.cpp
 @@ -390,5 +390,5 @@ namespace RT64 {
@@ -183,11 +183,19 @@ index a5099b5..ab97ddf 100644
 +                    drawParams.layoutScale = workloadConfig.layoutScale;
                      drawParams.extAspectPercentage = workloadConfig.extAspectPercentage;
                      drawParams.horizontalMisalignment = (colorTarget != nullptr) ? float(colorTarget->misalignX) : float(depthTarget->misalignX);
-@@ -1468,5 +1476,5 @@ namespace RT64 {
+@@ -1468,5 +1476,13 @@ namespace RT64 {
                  ElapsedTimer workloadTimer;
                  workloadProfiler.start();
 -                threadConfigurationUpdate(lastWorkload.viFbSize, lastWorkload.viPixelAspect, workloadConfig);
-+                threadConfigurationUpdate(lastWorkload.viFbSize, lastWorkload.viPixelAspect, lastWorkload.extended.layoutRows, workloadConfig);
++
++                // The frame's layout is the one any of its workloads sets: Turok 2's map is a list of its own after the
++                // one that sets it (gEXSetLayoutRows), and the frame's HUD is in the first.
++                uint32_t layoutRows = 0;
++                for (uint32_t w = 0; w < frameWorkloadCount; w++) {
++                    layoutRows = std::max(layoutRows, uint32_t(workloads[(processCursor + w) % workloads.size()].extended.layoutRows));
++                }
++
++                threadConfigurationUpdate(lastWorkload.viFbSize, lastWorkload.viPixelAspect, layoutRows, workloadConfig);
  
                  // FIXME: This is a very hacky way to find out if we need to advance the frame if the workload was paused for the first time.
 diff --git a/src/hle/rt64_workload_queue.h b/src/hle/rt64_workload_queue.h
