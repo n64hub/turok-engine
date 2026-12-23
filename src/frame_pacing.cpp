@@ -28,7 +28,7 @@
 // apart and then nothing between them and the next frame: the map flickered and the picture stuttered. So the game marks
 // each task but the last (turok_frame_goes_on), and RT64 presents the frame at its last one's end. A game that gives
 // only the count of tasks (turok_frame_tasks) has such a frame presented with Skip Buffering instead and started at
-// once, which shows fewer of the frames between: 245 a second in place of 330 on Turok 2's page, uncapped.
+// once, which shows fewer of the frames between: 236 a second in place of 360 on Turok 2's page, uncapped.
 #include <atomic>
 #include <chrono>
 

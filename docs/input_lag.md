@@ -88,12 +88,26 @@ a picture that stuttered. A frame dump of the Port of Adia at 120 Hz, turning wi
 showed 50 of its frames once, without the frames between, and 27 of its pictures without the map; v0.2.15, which
 presented with Skip Buffering, 13 and none.
 
-A frame sent as more than one task (`turok_frame_tasks`, given the frame's count by a hook in func_00286B58 before
-it sends the first) is presented with Skip Buffering, and the next frame starts at once, as v0.2.15 paced every
-frame: a retrace more from a press to the picture while the map is open. The same dump: 30 presents queued a second,
-1 frame shown once, none without the map; with the map closed, each frame shown four times, as before. A tally of the
-frames in that play had two tasks only while the map was open, and one on the title, in the menus, the cutscenes and
-on foot.
+So the game marks the world's task as one its frame goes on after (`turok_frame_goes_on`, from a hook in func_00286B58
+just before it sends that task, where the word at +0x128 is set): a bit of the task's flags, which the game sets again
+for each frame. RT64 doesn't present early at the end of a marked task (`rt64-10` and `RecompFrontend-3`
+in `runtime-patches/`), only at that of the map's lines, so the frame goes out once, whole, and it starts late and
+presents early with the map open as with it closed.
+
+Turok 2 v0.2.18 to v0.2.41 presented a frame of two tasks with Skip Buffering instead and started the next at once
+(`turok_frame_tasks`), as v0.2.15 paced every frame. That showed no frame without its map, but cost a retrace more from
+a press to the picture, and frames between the game's own: Skip Buffering shows fewer of them, whatever the frame
+draws. The map's lines themselves are one more draw a frame and cost next to nothing; forcing Skip Buffering with the
+map closed loses as much. Two plays each of the page in Chrome, uncapped, at the Port of Adia (presents a second, the
+median of 10 to 16 s), and a dump of the Linux build at 120 Hz, turning for 9.5 s with the map open:
+
+| Build | Page, map closed | Page, map open | 120 Hz, map open | Frames shown once | Without the map |
+|---|---|---|---|---|---|
+| v0.2.41, Skip Buffering | 360, 355 | 236, 237 | 90 a second | 21 of 247 | none |
+| The mark, Present Early | 358, 360 | 355, 359 | 113 a second | 8 of 272 | none |
+
+A tally of the frames in a play had two tasks only while the map was open, and one on the title, in the menus, the
+cutscenes and on foot.
 
 func_00205574(0), which decides between func_00286B58 and a single task sent straight to the scheduler, isn't the
 map: it returns a pointer from a table, set nearly always. Counting every frame that went through func_00286B58 as two
