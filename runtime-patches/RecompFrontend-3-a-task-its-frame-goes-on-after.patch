@@ -21,7 +21,7 @@ index 48c4b7a..7376252 100644
          app->updateEnhancementConfig();
      }
      app->interpreter->loadUCodeGBI(task->t.ucode & 0x3FFFFFF, task->t.ucode_data & 0x3FFFFFF, true);
-+    app->state->frameGoesOn = (task->t.flags & TASK_FRAME_GOES_ON) != 0;
++    app->state->setFrameGoesOn((task->t.flags & TASK_FRAME_GOES_ON) != 0);
  #if defined(__EMSCRIPTEN__)
      sending_game_dl = true;
  #endif
