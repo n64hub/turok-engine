@@ -71,7 +71,7 @@ namespace {
         uint32_t w0, w1;
     };
 
-    Command hud_cimg = {}; // in a split screen's view, the colour image its HUD draws to; else w0 0
+    Command hud_cimg = {}; // in a view narrower than the screen, the colour image its HUD draws to; else w0 0
 
     Command read(uint8_t* rdram, uint32_t address) {
         return { (uint32_t)MEM_W(0, (gpr)(int32_t)address), (uint32_t)MEM_W(4, (gpr)(int32_t)address) };
@@ -646,10 +646,13 @@ extern "C" void turok_hud_begin(uint8_t* rdram) {
     // view's second Z clear: in the HUD's pair, the weapon's viewport doesn't span the pair's scissor, and RT64 narrowed
     // it to 4:3 around the window's centre (a right-hand quarter's at 21:9 ended at the 4:3 picture's edge, a quarter of
     // the view short of the window's). Judged by the view's own scissor, as the view's world is, it is widened with it.
-    hud_cimg = view && cimg.w1 != 0 ? cimg : Command{};
-    if (hud_cimg.w0 != 0) {
-        dl.new_pair(hud_cimg);
+    const bool own_pair = view && cimg.w1 != 0;
+    if (own_pair) {
+        dl.new_pair(cimg);
     }
+    // What follows the HUD gets a pair of its own only in a view narrower than the screen (turok_hud_end).
+    const bool full_width = v_ulx <= 4 && v_lrx + 4 >= width;
+    hud_cimg = own_pair && !full_width ? cimg : Command{};
     dl.cmd(0x64000017, 0); // gEXPushScissor
     dl.cmd(0x64000005, (kOriginLeft << 2) | (kOriginRight << 14)); // gEXSetScissor(G_SC_NON_INTERLACE, LEFT, RIGHT,
     dl.cmd(0, lry & 0xFFFF);                                         //   0, 0, 0, lry)
@@ -676,8 +679,11 @@ extern "C" void turok_hud_end(uint8_t* rdram) {
     dl.enable();
     dl.cmd(0x64000034, 0); // gEXSetAutoAnchor(off)
     dl.cmd(0x64000018, 0); // gEXPopScissor
-    // And what a view draws after its HUD, its border, a pair of its own: in the HUD's, the line between a top and a
-    // bottom quarter, a fill as wide as the quarter, stopped at the 4:3 picture's edges.
+    // And what a view narrower than the screen draws after its HUD, its border, a pair of its own: in the HUD's, the
+    // line between a top and a bottom quarter, a fill as wide as the quarter, stopped at the 4:3 picture's edges. A
+    // view as wide as the screen (Turok 2's two players' halves) goes on in the HUD's pair, whose scissor is 4:3-shaped:
+    // the text the game draws there after the HUD, in a pair judged by the upper half's own scissor (480x179), was
+    // stretched with the view.
     if (hud_cimg.w0 != 0) {
         dl.new_pair(hud_cimg);
     }
