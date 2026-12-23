@@ -115,6 +115,10 @@ the second on. In the same dump the compass then moves between the game's own fr
 the mark's build moved it in 60 of 272, and 120 different pictures are shown a second. A wall line that comes onto the
 map or leaves it changes the count of vertices, and the map still steps there for a frame or two.
 
+Turok 1's map isn't helped by this. It draws its walls and its compass in one call, and walls come and go in it often
+enough while the view turns that its count of triangles differs from the frame before's in 188 of 530 map frames. RT64
+pairs only calls of the same count, so the whole map steps in each of those.
+
 A dump's own presents aren't evenly spaced: each game frame's last picture comes 14 to 16 ms after the one before it and
 the next 2 to 4 ms later, with the map closed too. A play that isn't dumped has none of that: its presents are 8.3 ms
 apart from the 5th to the 99th percentile and 8.7 at most, map open or closed.
