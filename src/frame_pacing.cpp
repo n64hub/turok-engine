@@ -22,11 +22,13 @@
 // count (the cutscenes' four) it presents with Skip Buffering, which spaces the interpolated frames evenly where
 // presenting early shows a frame for a few retraces and then the ones between it and the next in a burst.
 //
-// A frame the game sends as more than one task (Turok 2's with its map open: the world, then the map's lines in a
-// task of their own) is presented as v0.2.15 presented every frame: with Skip Buffering, and started at once. RT64
-// presents early at the end of each task that drew to a framebuffer the screen shows, so such a frame went out twice,
-// the first time without the map, and at a display rate over the game's both were shown, a millisecond apart and then
-// nothing between them and the next frame: the map flickered and the picture stuttered (turok_frame_tasks).
+// A frame can be sent as more than one task (Turok 2's with its map open: the world, then the map's lines in a task of
+// their own). RT64 presents early at the end of each task that drew to a framebuffer the screen shows, so such a frame
+// went out twice, the first time without the map, and at a display rate over the game's both were shown, a millisecond
+// apart and then nothing between them and the next frame: the map flickered and the picture stuttered. So the game marks
+// each task but the last (turok_frame_goes_on), and RT64 presents the frame at its last one's end. A game that gives
+// only the count of tasks (turok_frame_tasks) has such a frame presented with Skip Buffering instead and started at
+// once, which shows fewer of the frames between: 245 a second in place of 330 on Turok 2's page, uncapped.
 #include <atomic>
 #include <chrono>
 
@@ -86,6 +88,12 @@ extern "C" void turok_start_frame_late(uint8_t* rdram, recomp_context* ctx, uint
         }
     }
     frame_start = Clock::now();
+}
+
+extern "C" void turok_frame_goes_on(uint8_t* rdram, uint32_t task) {
+    // The mark is in the task (OSTask_t::flags, its second word), so it reaches RT64 with the task whatever else is queued.
+    gpr flags = (gpr)(int32_t)(task + 4);
+    MEM_W(0, flags) = MEM_W(0, flags) | recompui::renderer::TASK_FRAME_GOES_ON;
 }
 
 extern "C" void turok_frame_tasks(uint8_t*, uint32_t tasks) {

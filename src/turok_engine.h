@@ -150,8 +150,13 @@ extern "C" {
     // present early while the game shows a frame for two retraces, and with Skip Buffering at any other count.
     void turok_start_frame_late(uint8_t* rdram, recomp_context* ctx, uint32_t per_frame, uint32_t since_swap);
     void turok_frame_sent(uint8_t* rdram);
-    // frame_pacing.cpp, from a game's hook where its frame sends its tasks: how many it sends. A frame of more than one
-    // task is presented with Skip Buffering, and the next starts at once.
+    // frame_pacing.cpp, from a game's hook just before its frame sends a task that isn't its last (task is the address of
+    // its OSTask, whose flags the game sets again for each frame): RT64 presents the frame early at its last task's end,
+    // not at this one's.
+    void turok_frame_goes_on(uint8_t* rdram, uint32_t task);
+    // frame_pacing.cpp, in place of turok_frame_goes_on where a game doesn't mark its tasks: how many its frame sends,
+    // given before the first. A frame of more than one is presented with Skip Buffering, which shows fewer of the frames
+    // between, and the next starts at once.
     void turok_frame_tasks(uint8_t* rdram, uint32_t tasks);
     void turok_retrace(uint8_t* rdram);
 }
