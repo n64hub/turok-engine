@@ -52,6 +52,8 @@ applied a patch since edited, renamed or removed takes the new one without being
   centre and keeps its shape and its place around it, and one that reaches a side of the view, its border's, is left as
   it was. The view's scissor is as wide as RT64 widens the view for them, so they aren't cut off at the 4:3 picture's
   side. Without it a quarter's text in Turok 2's deathmatch set-up stood toward the window's middle in a wide window.
+  What is drawn past the view after it gets a framebuffer pair of its own, so the last view's 3D is judged by the view
+  alone: with the full-screen scissor the frame ends under, that view's figure stood toward the window's middle too.
 - `RecompFrontend-1-msaa-8x.patch`: the Graphics tab's MS Anti-Aliasing offers 8X beside None, 2X and 4X, greyed out
   where the GPU can't take 8 samples, as 4X already is where it can't take 4. RT64 draws 8X with its own sample
   positions, as it does 2X and 4X; upstream RecompFrontend leaves the choice out. 2X stays the default. On a web page

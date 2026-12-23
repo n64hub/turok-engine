@@ -154,6 +154,12 @@ view's HUD keeps its place around the view's centre, a fraction of the whole win
 send the lines near the view's top and bottom to its sides. The border's fills are drawn there too, and reach the
 view's sides, so those are left to be widened with the view.
 
+The set-up's figure of the player is a 3D model, drawn after the HUD as well. The frame ends under a full-screen
+scissor, and in one pair with what is drawn under that, the last view's figure (the bottom right quarter's with four
+players, the bottom left's with three) was judged by the whole screen, as the weapon in the HUD's pair is above, and
+stood toward the window's middle where the other views' stood in theirs. So in mode 3 RT64 also starts a new pair where
+the drawing leaves the view's scissor, or comes back to it.
+
 On the web page, RT64 is built with N64Recomp-browser's `RT64_PARTIAL_SCREEN_PAIRS` (always on with Emscripten), which
 judges a pair that draws into the shown framebuffer under scissors narrower than nine tenths of its width by the whole
 screen, unless it drew under an extended scissor: a game that sends a view in an RSP task of its own (Mario Party 3)
