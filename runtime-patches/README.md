@@ -54,6 +54,12 @@ applied a patch since edited, renamed or removed takes the new one without being
   side. Without it a quarter's text in Turok 2's deathmatch set-up stood toward the window's middle in a wide window.
   What is drawn past the view after it gets a framebuffer pair of its own, so the last view's 3D is judged by the view
   alone: with the full-screen scissor the frame ends under, that view's figure stood toward the window's middle too.
+- `rt64-9-far-clip-at-the-viewports-far-plane.patch`: RT64 clips a triangle at its viewport's far plane, the depth its
+  scale and offset add up to, where the RSP does. It clipped every triangle at 1022 of the 1024 steps of depth, the far
+  plane of the usual viewport (a scale and an offset of 511). These games set a scale of 1023 and no offset, so the last
+  stretch of their draw distance wasn't drawn, 13% of it in Turok 2's first level. The fog is full only at the far plane
+  and at 90% where that stretch began, so scenery came in at a visible edge where the console fades it in. No triangle
+  is clipped nearer than before, and rectangles and draws with the depth of G_ZS_PRIM are as they were.
 - `RecompFrontend-1-msaa-8x.patch`: the Graphics tab's MS Anti-Aliasing offers 8X beside None, 2X and 4X, greyed out
   where the GPU can't take 8 samples, as 4X already is where it can't take 4. RT64 draws 8X with its own sample
   positions, as it does 2X and 4X; upstream RecompFrontend leaves the choice out. 2X stays the default. On a web page
@@ -70,5 +76,6 @@ adds the Graphics tab's Texture LOD (RecompFrontend 08b3685) on, which changes t
 hunks stand on lines v0.322.0's Texture Filtering and newest-frame-first presents leave as they were, so it applies
 both before that tag and on it, and a game can move onto the tag after the engine's CI has built its main. `rt64-7` is
 made with two lines of context (`git diff -U2`), so it applies both before and after RT64's console grain, which adds
-lines beside its own. When N64Recomp-browser moves, check each still applies (`git apply --check` in that folder after
-its own patches).
+lines beside its own. `rt64-9` is too, with one line in `rt64_framebuffer_renderer_call.h`, where RT64's
+`RT64_EXACT_PRIM_DEPTH` adds lines beside it. When N64Recomp-browser moves, check each still applies
+(`git apply --check` in that folder after its own patches).
