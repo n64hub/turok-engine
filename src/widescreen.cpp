@@ -72,6 +72,7 @@ namespace {
     };
 
     Command hud_cimg = {}; // in a view narrower than the screen, the colour image its HUD draws to; else w0 0
+    Command hud_view = {}; // and that view's scissor, ulx and uly, lrx and lry, as gEXSetAutoAnchor takes a view
 
     Command read(uint8_t* rdram, uint32_t address) {
         return { (uint32_t)MEM_W(0, (gpr)(int32_t)address), (uint32_t)MEM_W(4, (gpr)(int32_t)address) };
@@ -653,12 +654,13 @@ extern "C" void turok_hud_begin(uint8_t* rdram) {
     // What follows the HUD gets a pair of its own only in a view narrower than the screen (turok_hud_end).
     const bool full_width = v_ulx <= 4 && v_lrx + 4 >= width;
     hud_cimg = own_pair && !full_width ? cimg : Command{};
+    hud_view = { (v_ulx << 16) | v_uly, (v_lrx << 16) | v_lry };
     dl.cmd(0x64000017, 0); // gEXPushScissor
     dl.cmd(0x64000005, (kOriginLeft << 2) | (kOriginRight << 14)); // gEXSetScissor(G_SC_NON_INTERLACE, LEFT, RIGHT,
     dl.cmd(0, lry & 0xFFFF);                                         //   0, 0, 0, lry)
     if (view) {
         dl.cmd(0x64000034, 2);                       // gEXSetAutoAnchor(in a view,
-        dl.cmd((v_ulx << 16) | v_uly, (v_lrx << 16) | v_lry); //   ulx, uly, lrx, lry)
+        dl.cmd(hud_view.w0, hud_view.w1);            //   ulx, uly, lrx, lry)
     } else {
         dl.cmd(0x64000034, 1); // gEXSetAutoAnchor(on)
     }
@@ -677,7 +679,16 @@ extern "C" void turok_hud_end(uint8_t* rdram) {
     }
     Writer dl{ rdram, head };
     dl.enable();
-    dl.cmd(0x64000034, 0); // gEXSetAutoAnchor(off)
+    // What a view narrower than the screen draws after its HUD, Turok 2's text of a deathmatch player's set-up, stays
+    // at the view's centre: with no anchoring RT64 keeps its shape around the window's centre, which put a quarter's text
+    // toward the middle of the window. The border's fills, which reach the view's sides, are left where they are. It
+    // holds until the next view's HUD, for what is drawn under this view's scissor (rt64-8-text-after-a-views-hud.patch).
+    if (hud_cimg.w0 != 0) {
+        dl.cmd(0x64000034, 3);            // gEXSetAutoAnchor(centred in a view,
+        dl.cmd(hud_view.w0, hud_view.w1); //   ulx, uly, lrx, lry)
+    } else {
+        dl.cmd(0x64000034, 0); // gEXSetAutoAnchor(off)
+    }
     dl.cmd(0x64000018, 0); // gEXPopScissor
     // And what a view narrower than the screen draws after its HUD, its border, a pair of its own: in the HUD's, the
     // line between a top and a bottom quarter, a fill as wide as the quarter, stopped at the 4:3 picture's edges. A
