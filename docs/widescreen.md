@@ -90,6 +90,30 @@ hook, before `turok_frame_begin`, once the frame's display list buffer is the on
 
 Where those are in each game is the game's own: its N64Recomp configuration's hooks say.
 
+## A screen wider than 4:3
+
+Turok 2, Turok 3 and Rage Wars have a Letter Box resolution, 480x240, which the VI shows across the TV's width and two
+thirds of its height, so the picture is 2:1. The games shape the world's projection for it, but lay their 2D out for a
+4:3 screen (Turok 3's is 284x222) and scale that to the mode's width and height, and their menus' models have the same
+projection as at 480x360: both come out half as wide again as they should, on the N64 too. The world, in a window of any
+width, was right.
+
+Under Expand `turok_frame_begin` gives RT64 the rows of such a screen (gEXSetLayoutRows,
+`runtime-patches/rt64-7-2d-of-a-screen-wider-than-4-3.patch`), and RT64 draws the 2D at its own shape in the 2:1
+picture: the rectangles, but those that cover the screen, and each projection shaped for 4:3, are narrowed by 4:3 over
+the screen's shape (two thirds). The HUD then goes to HUD Placement's edges as at 480x360. What a rectangle is anchored to is
+judged by the screen's own rows, and so is the HUD's scissor and what counts as a split screen's view: by 4:3's, a full
+480x240 screen was taken for a view. The mode is read from the VI's registers, as the shape of what the TV shows, since
+a 512x240 framebuffer can fill the TV and be 4:3. In every other mode nothing is sent and nothing changes, nor outside
+Expand, where the picture is as on the N64.
+
+The command is in the frame's first display list and holds for the whole frame. Turok 2's map is a list of its own after
+it, and RT64 sets a frame of several lists up from the last one, so it looks for the command in all of them: by the
+map's alone, the HUD was wide again while the map was open.
+
+`turok::picture_aspect()` is the picture's shape, for a game that sizes something to cover it (Turok 3's menu backdrop):
+the window's, but 2:1 in a narrower window at that resolution.
+
 ## Split screen
 
 Turok 2's and Turok 3's multiplayer draw each view in turn, each under its own G_SETSCISSOR, with its own Z clear (a
@@ -100,9 +124,9 @@ halves one above the other, (0,0)-(480,179) and (0,178)-(480,357); three and fou
 Each view's G_SETCIMG makes it a framebuffer pair of its own, and RT64 narrows a pair to 4:3 for a wide window, which
 is what lets it widen the pair's view and place its HUD, only if the scissors the pair drew under are 4:3-shaped. A
 view's own are not, so what makes them so is the HUD's: `turok_hud_begin` opens the scissor to the whole window from
-the screen's top down to at least a 4:3 screen's bottom (so a top view's pair is judged by the screen too, before the
-frame has set any scissor below it), and the view's pair draws its HUD under it. Each view is then widened to the
-window's edges, and the window beside the narrower ones holds the view, not an old frame.
+the screen's top down to at least a 4:3 screen's bottom, or a wider mode's own (so a top view's pair is judged by the
+screen too, before the frame has set any scissor below it), and the view's pair draws its HUD under it. Each view is
+then widened to the window's edges, and the window beside the narrower ones holds the view, not an old frame.
 
 A view clears its Z buffer twice, before its world and again before its weapon, so its weapon and its HUD would share a
 pair, judged by the HUD's scissor as the whole screen. RT64 widens a projection with its pair only if its viewport spans

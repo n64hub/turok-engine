@@ -18,6 +18,7 @@
 
 #include "recomp.h"
 #include "ultramodern/config.hpp"
+#include "ultramodern/renderer_context.hpp"
 #include "recompui/recompui.h"
 #include "turok_engine.h"
 
@@ -33,6 +34,37 @@ namespace {
 
     constexpr uint32_t kOriginLeft = 0x0;   // G_EX_ORIGIN_LEFT
     constexpr uint32_t kOriginRight = 0x400; // G_EX_ORIGIN_RIGHT
+
+    // The screen of a video mode wider than 4:3, or zeros in any other. Turok 2, Turok 3 and Rage Wars have one, their
+    // Letter Box resolution: 480x240, which the VI shows across the TV's width and two thirds of its height. The VI's
+    // registers say it, as the TV shows it: a 512x240 framebuffer fills the TV, and is 4:3.
+    struct WideScreen {
+        uint32_t rows;
+        float aspect;
+    };
+
+    WideScreen wide_screen() {
+        const ultramodern::renderer::ViRegs* vi = ultramodern::renderer::get_vi_regs();
+        const uint32_t h = vi->VI_H_START_REG, v = vi->VI_V_START_REG;
+        const int32_t columns = int32_t(h & 0x3FF) - int32_t((h >> 16) & 0x3FF);
+        const int32_t half_lines = int32_t(v & 0x3FF) - int32_t((v >> 16) & 0x3FF);
+        const uint32_t y_scale = vi->VI_Y_SCALE_REG & 0xFFF; // rows a line, 2.10
+        if (columns <= 0 || half_lines <= 0 || y_scale == 0) {
+            return {};
+        }
+        // The TV shows 640 columns by 480 half lines at 4:3, or 576 of PAL's.
+        const float tv_lines = (vi->VI_V_SYNC_REG & 0x3FF) > 600 ? 576.0f : 480.0f;
+        const float aspect = float(columns) / 640.0f * (4.0f / 3.0f) / (float(half_lines) / tv_lines);
+        if (aspect < 1.2f * (4.0f / 3.0f)) {
+            return {};
+        }
+        // The VI shows a row or two fewer than the framebuffer has, whose height is a multiple of 4: as RT64 takes it
+        // (VI::fbSize), but for a framebuffer with a field's rows apart, which none of these games has.
+        const uint32_t shown = uint32_t(std::lround(float(half_lines) * float(y_scale) / 2048.0f));
+        return { (shown + 4) / 4 * 4, aspect };
+    }
+
+    WideScreen wide = {}; // this frame's, under Expand
 
     // Display list commands, as the game's own code writes them.
     struct Command {
@@ -298,6 +330,15 @@ bool turok::widescreen_active() {
     return ultramodern::renderer::get_graphics_config().ar_option == ultramodern::renderer::AspectRatio::Expand;
 }
 
+// The picture is the window's shape, but never narrower than the screen's own: RT64 leaves bars above and below a screen
+// wider than the window.
+float turok::picture_aspect() {
+    int width = 0, height = 0;
+    recompui::get_window_size(width, height);
+    const float window = width > 0 && height > 0 ? float(width) / float(height) : 0.0f;
+    return std::max(window, wide.rows != 0 ? wide.aspect : 4.0f / 3.0f);
+}
+
 // How far the culling reaches past the picture's sides, as an angle off the camera's heading, and how far it reaches at
 // most. The margin is for the frames RT64 draws between the game's: they are drawn from the newer frame's display
 // lists with the camera partway back to the older one's view, up to a whole frame's turn back at a high refresh rate,
@@ -355,6 +396,11 @@ void turok::set_display_list_head(uint32_t address, Microcode microcode) {
 // camera turns (docs/widescreen.md). What the engine adds is the camera cut, which RT64 can't tell from a turn: while
 // RT64 interpolates (Framerate above Original), the frame's list starts with room for three commands, no-ops unless
 // turok_frame_end finds that a camera cut.
+//
+// In a video mode wider than 4:3 (wide_screen) the list then says how many rows its screen has (gEXSetLayoutRows,
+// runtime-patches/rt64-7-2d-of-a-screen-wider-than-4-3.patch). The games lay their 2D and their menus' models out for a
+// 4:3 screen and scale them to whatever the mode's is, so there they come out half as wide again as they should; the
+// world they shape for the screen. RT64 then draws the 2D at its own shape in the picture.
 extern "C" void turok_frame_begin(uint8_t* rdram) {
     frame_start = head_var != 0 ? (uint32_t)MEM_W(0, (gpr)(int32_t)head_var) : 0;
     hud_open = false;
@@ -367,6 +413,13 @@ extern "C" void turok_frame_begin(uint8_t* rdram) {
         }
         dl.finish();
         cut_slot = frame_start;
+    }
+    wide = turok::widescreen_active() ? wide_screen() : WideScreen{};
+    if (wide.rows != 0 && frame_start != 0 && (frame_start & 7) == 0) {
+        Writer dl{ rdram, (uint32_t)MEM_W(0, (gpr)(int32_t)head_var) };
+        dl.enable();
+        dl.cmd(0x64000035, wide.rows); // gEXSetLayoutRows
+        dl.finish();
     }
 }
 
@@ -577,14 +630,16 @@ extern "C" void turok_hud_begin(uint8_t* rdram) {
     // The HUD's scissor reaches at least a 4:3 screen's bottom. RT64 narrows a framebuffer pair to 4:3, and so widens
     // its view and HUD, only if the scissors it drew under are 4:3-shaped, and a top view's HUD comes before the frame
     // sets any scissor below it: Turok 2's two players' top half (0,0)-(480,179) and its HUD's scissor to row 179 made
-    // a pair 480x179, drawn stretched across the window, its HUD and 3D both.
-    lry = lry > width * 3 / 4 ? lry : width * 3 / 4;
+    // a pair 480x179, drawn stretched across the window, its HUD and 3D both. In a video mode wider than 4:3 the pair is
+    // held up to that shape, so it reaches that screen's bottom and no further.
+    const uint32_t screen_lry = wide.rows != 0 ? wide.rows * 4 : width * 3 / 4;
+    lry = lry > screen_lry ? lry : screen_lry;
     uint32_t v_ulx = (view_w0 >> 12) & 0xFFF, v_uly = view_w0 & 0xFFF;
     uint32_t v_lrx = (view_w1 >> 12) & 0xFFF, v_lry = view_w1 & 0xFFF;
-    // A view of a split screen: narrower than the screen, or less than nine tenths of a 4:3 screen high (Turok 3's
+    // A view of a split screen: narrower than the screen, or less than nine tenths of the screen high (Turok 3's
     // screen is 284x222, a little taller than 4:3; Turok 2's two players are halves 480 wide and 178 high).
     bool view = width > 0 && v_lrx > v_ulx && v_lry > v_uly &&
-                (v_ulx > 4 || v_lrx + 4 < width || (v_lry - v_uly) * 40 < width * 27);
+                (v_ulx > 4 || v_lrx + 4 < width || (v_lry - v_uly) * 10 < screen_lry * 9);
     Writer dl{ rdram, head };
     dl.enable();
     // In a view, the HUD is a framebuffer pair of its own, apart from the weapon drawn before it, which follows the

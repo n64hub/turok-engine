@@ -1,0 +1,390 @@
+diff --git a/include/rt64_extended_gbi.h b/include/rt64_extended_gbi.h
+index 4a4ea76..5250cd3 100644
+--- a/include/rt64_extended_gbi.h
++++ b/include/rt64_extended_gbi.h
+@@ -82,5 +82,6 @@
+ #define G_EX_SETRECTASPECT_V1           0x000033
+ #define G_EX_SETAUTOANCHOR_V1           0x000034
+-#define G_EX_MAX                        0x000035
++#define G_EX_SETLAYOUTROWS_V1           0x000035
++#define G_EX_MAX                        0x000036
+ 
+ #define G_EX_ORIGIN_NONE            0x800
+diff --git a/src/gbi/rt64_gbi_extended.cpp b/src/gbi/rt64_gbi_extended.cpp
+index 18ab466..c7d8707 100644
+--- a/src/gbi/rt64_gbi_extended.cpp
++++ b/src/gbi/rt64_gbi_extended.cpp
+@@ -99,4 +99,8 @@ namespace RT64 {
+         }
+ 
++        void setLayoutRowsV1(State *state, DisplayList **dl) {
++            state->setLayoutRows(uint16_t((*dl)->p1(0, 16)));
++        }
++
+         void setViewportAlignV1(State *state, DisplayList **dl) {
+             const uint16_t ori = (*dl)->p1(0, 12);
+@@ -441,4 +445,5 @@ namespace RT64 {
+             Map[G_EX_SETRECTALIGN_V1] = &setRectAlignV1;
+             Map[G_EX_SETAUTOANCHOR_V1] = &setAutoAnchorV1;
++            Map[G_EX_SETLAYOUTROWS_V1] = &setLayoutRowsV1;
+             Map[G_EX_SETVIEWPORTALIGN_V1] = &setViewportAlignV1;
+             Map[G_EX_SETSCISSORALIGN_V1] = &setScissorAlignV1;
+diff --git a/src/hle/rt64_frame_dump.cpp b/src/hle/rt64_frame_dump.cpp
+index cc2b97c..592d39b 100644
+--- a/src/hle/rt64_frame_dump.cpp
++++ b/src/hle/rt64_frame_dump.cpp
+@@ -227,5 +227,5 @@ namespace RT64 {
+         int32_t left, int32_t top, int32_t right, int32_t bottom, float scaleX, float scaleY, float offsetX, float offsetY,
+         float targetWidth, float targetHeight, float resolutionScaleX, float resolutionScaleY, uint32_t colorWidth, uint32_t colorHeight,
+-        float aspectRatioScale)
++        float aspectRatioScale, float layoutScale)
+     {
+         if (!drawsThread || !drawsOn || (drawsRendered == 0)) {
+@@ -265,5 +265,5 @@ namespace RT64 {
+             float narrowing = 1.0f;
+             const interop::RSPViewport &viewport = drawData.rspViewports[proj.transformsIndex];
+-            if (aspectRatioScale != 1.0f) {
++            if ((aspectRatioScale != 1.0f) || (layoutScale < 1.0f)) {
+                 const TransformGroup &group = drawData.transformGroups[drawData.viewProjTransformGroups[proj.transformsIndex]];
+                 bool adjust = (group.aspectMode == G_EX_ASPECT_ADJUST);
+@@ -277,5 +277,5 @@ namespace RT64 {
+                 }
+ 
+-                narrowing = adjust ? (1.0f / aspectRatioScale) : 1.0f;
++                narrowing = adjust ? (ProjectionProcessor::layoutNarrowing(drawData, proj.transformsIndex, layoutScale) / aspectRatioScale) : 1.0f;
+             }
+ 
+diff --git a/src/hle/rt64_frame_dump.h b/src/hle/rt64_frame_dump.h
+index a137f13..6c76941 100644
+--- a/src/hle/rt64_frame_dump.h
++++ b/src/hle/rt64_frame_dump.h
+@@ -444,5 +444,5 @@ namespace RT64 {
+             int32_t left, int32_t top, int32_t right, int32_t bottom, float scaleX, float scaleY, float offsetX, float offsetY,
+             float targetWidth, float targetHeight, float resolutionScaleX, float resolutionScaleY, uint32_t colorWidth, uint32_t colorHeight,
+-            float aspectRatioScale);
++            float aspectRatioScale, float layoutScale);
+ 
+         void writeLoop() {
+diff --git a/src/hle/rt64_rdp.cpp b/src/hle/rt64_rdp.cpp
+index d6c242e..40ff213 100644
+--- a/src/hle/rt64_rdp.cpp
++++ b/src/hle/rt64_rdp.cpp
+@@ -1183,5 +1183,6 @@ namespace RT64 {
+ 
+         const int32_t width = int32_t(colorImage.width) * 4;
+-        int32_t vx0 = 0, vy0 = 0, vx1 = width, vy1 = (width * 3) / 4;
++        int32_t vx0 = 0, vy0 = 0, vx1 = width;
++        int32_t vy1 = (state->extended.layoutRows > 0) ? (int32_t(state->extended.layoutRows) * 4) : ((width * 3) / 4);
+         if ((extended.autoAnchor == 2) && (extended.autoAnchorView[2] > extended.autoAnchorView[0]) && (extended.autoAnchorView[3] > extended.autoAnchorView[1])) {
+             vx0 = extended.autoAnchorView[0];
+diff --git a/src/hle/rt64_state.cpp b/src/hle/rt64_state.cpp
+index 52b4391..dbc24e1 100644
+--- a/src/hle/rt64_state.cpp
++++ b/src/hle/rt64_state.cpp
+@@ -1156,4 +1156,5 @@ namespace RT64 {
+         workload.extended.texcoordWrapPoint = extended.texcoordWrapPoint;
+         workload.extended.pipelineWarmUp = extended.pipelineWarmUp;
++        workload.extended.layoutRows = extended.layoutRows;
+ 
+         auto emitTileWarning = [&](CommandWarning warning, size_t tileIndex) {
+@@ -3471,4 +3472,8 @@ namespace RT64 {
+     }
+ 
++    void State::setLayoutRows(uint16_t rows) {
++        extended.layoutRows = rows;
++    }
++
+     void State::startSpriteCommand(uint64_t replacementHash) {
+         if (replacementHash != activeSpriteCommand.replacementHash) {
+diff --git a/src/hle/rt64_state.h b/src/hle/rt64_state.h
+index 9f0f0b2..643c056 100644
+--- a/src/hle/rt64_state.h
++++ b/src/hle/rt64_state.h
+@@ -190,4 +190,6 @@ namespace RT64 {
+             bool extendRDRAM = false;
+             bool pipelineWarmUp = false;
++            // The rows of a screen wider than 4:3 whose 2D the game lays out for a 4:3 one, or 0 (gEXSetLayoutRows).
++            uint16_t layoutRows = 0;
+         };
+ 
+@@ -238,4 +240,5 @@ namespace RT64 {
+         void enableExtendedGBI(uint8_t opCode);
+         void disableExtendedGBI();
++        void setLayoutRows(uint16_t rows);
+         void clearExtended();
+         void updateRenderFlagSampleCount();
+diff --git a/src/hle/rt64_workload.cpp b/src/hle/rt64_workload.cpp
+index cb5d4ed..f3c1c14 100644
+--- a/src/hle/rt64_workload.cpp
++++ b/src/hle/rt64_workload.cpp
+@@ -59,4 +59,5 @@ namespace RT64 {
+         viOriginalRate = 0;
+         workloadId = 0;
++        extended.layoutRows = 0;
+         extended.testZIndexCount = 0;
+         extended.ditherNoiseStrength = 1.0f;
+diff --git a/src/hle/rt64_workload.h b/src/hle/rt64_workload.h
+index e2cd9f3..bc59d95 100644
+--- a/src/hle/rt64_workload.h
++++ b/src/hle/rt64_workload.h
+@@ -249,4 +249,5 @@ namespace RT64 {
+             hlslpp::float2 texcoordWrapPoint = {};
+             bool pipelineWarmUp = false;
++            uint16_t layoutRows = 0; // State::Extended::layoutRows.
+         } extended;
+ 
+diff --git a/src/hle/rt64_workload_queue.cpp b/src/hle/rt64_workload_queue.cpp
+index a5099b5..4dc3dc2 100644
+--- a/src/hle/rt64_workload_queue.cpp
++++ b/src/hle/rt64_workload_queue.cpp
+@@ -390,5 +390,5 @@ namespace RT64 {
+     }
+ 
+-    void WorkloadQueue::threadConfigurationUpdate(hlslpp::uint2 viFbSize, float viPixelAspect, WorkloadConfiguration &workloadConfig) {
++    void WorkloadQueue::threadConfigurationUpdate(hlslpp::uint2 viFbSize, float viPixelAspect, uint32_t layoutRows, WorkloadConfiguration &workloadConfig) {
+         const std::scoped_lock lock(ext.sharedResources->configurationMutex);
+         const bool sizeChanged = ext.sharedResources->swapChainSizeChanged;
+@@ -427,4 +427,9 @@ namespace RT64 {
+         }
+ 
++        // A framebuffer wider than 4:3 whose 2D the game lays out for a 4:3 screen (gEXSetLayoutRows): the 2D is drawn as
++        // wide as it is in a 4:3 one of as many rows, and the extended origins' distances are from that 4:3 middle.
++        const float layoutRatio = (layoutRows > 0) ? std::min(workloadConfig.aspectRatioSource, (4.0f / 3.0f) / pixelAspect) : workloadConfig.aspectRatioSource;
++        workloadConfig.layoutScale = layoutRatio / workloadConfig.aspectRatioSource;
++
+         // Compute the extended GBI aspect ratio percentage to be used for the frame.
+         const auto extRatioMode = ext.sharedResources->userConfig.extAspectRatio;
+@@ -435,6 +440,6 @@ namespace RT64 {
+         case UserConfiguration::AspectRatio::Manual:
+             if ((ext.sharedResources->swapChainWidth > 0) && (ext.sharedResources->swapChainHeight > 0)) {
+-                const float reducedExtTarget = float(ext.sharedResources->userConfig.extAspectTarget) / pixelAspect - workloadConfig.aspectRatioSource;
+-                const float reducedDisplayTarget = workloadConfig.aspectRatioTarget - workloadConfig.aspectRatioSource;
++                const float reducedExtTarget = float(ext.sharedResources->userConfig.extAspectTarget) / pixelAspect - layoutRatio;
++                const float reducedDisplayTarget = workloadConfig.aspectRatioTarget - layoutRatio;
+                 if ((reducedExtTarget > 0.0f) && (reducedDisplayTarget > 0.0f)) {
+                     workloadConfig.extAspectPercentage = std::clamp((reducedExtTarget / reducedDisplayTarget), 0.0f, 1.0f);
+@@ -607,5 +612,6 @@ namespace RT64 {
+ 
+         const bool aspectRatioAdjustment = (abs(workloadConfig.aspectRatioScale - 1.0f) > 1e-6f);
+-        const bool processProjections = aspectRatioAdjustment || prevFrame.matched|| curFrame.isDebuggerCameraEnabled(*this);
++        const bool layoutAdjustment = (workloadConfig.layoutScale < 1.0f);
++        const bool processProjections = aspectRatioAdjustment || layoutAdjustment || prevFrame.matched|| curFrame.isDebuggerCameraEnabled(*this);
+         bool uploadProjections = false;
+         if (processProjections) {
+@@ -618,4 +624,5 @@ namespace RT64 {
+             projParams.prevFrameWeight = prevFrameWeight;
+             projParams.aspectRatioScale = workloadConfig.aspectRatioScale;
++            projParams.layoutScale = workloadConfig.layoutScale;
+             projectionProcessor.process(projParams);
+             projectionProcessor.upload(projParams);
+@@ -995,4 +1002,5 @@ namespace RT64 {
+                     drawParams.aspectRatioSource = workloadConfig.aspectRatioSource;
+                     drawParams.aspectRatioTarget = workloadConfig.aspectRatioTarget;
++                    drawParams.layoutScale = workloadConfig.layoutScale;
+                     drawParams.extAspectPercentage = workloadConfig.extAspectPercentage;
+                     drawParams.horizontalMisalignment = (colorTarget != nullptr) ? float(colorTarget->misalignX) : float(depthTarget->misalignX);
+@@ -1468,5 +1476,13 @@ namespace RT64 {
+                 ElapsedTimer workloadTimer;
+                 workloadProfiler.start();
+-                threadConfigurationUpdate(lastWorkload.viFbSize, lastWorkload.viPixelAspect, workloadConfig);
++
++                // The frame's layout is the one any of its workloads sets: Turok 2's map is a list of its own after the
++                // one that sets it (gEXSetLayoutRows), and the frame's HUD is in the first.
++                uint32_t layoutRows = 0;
++                for (uint32_t w = 0; w < frameWorkloadCount; w++) {
++                    layoutRows = std::max(layoutRows, uint32_t(workloads[(processCursor + w) % workloads.size()].extended.layoutRows));
++                }
++
++                threadConfigurationUpdate(lastWorkload.viFbSize, lastWorkload.viPixelAspect, layoutRows, workloadConfig);
+ 
+                 // FIXME: This is a very hacky way to find out if we need to advance the frame if the workload was paused for the first time.
+diff --git a/src/hle/rt64_workload_queue.h b/src/hle/rt64_workload_queue.h
+index 5270da8..3de664a 100644
+--- a/src/hle/rt64_workload_queue.h
++++ b/src/hle/rt64_workload_queue.h
+@@ -113,4 +113,5 @@ namespace RT64 {
+             float aspectRatioTarget = 1.0f;
+             float aspectRatioScale = 1.0f;
++            float layoutScale = 1.0f; // The width of the game's 2D layout over the framebuffer's (gEXSetLayoutRows).
+             float extAspectPercentage = 1.0f;
+             uint32_t targetRate = 0;
+@@ -240,5 +241,5 @@ namespace RT64 {
+         void setup(const External &ext);
+         void updateMultisampling();
+-        void threadConfigurationUpdate(hlslpp::uint2 viFbSize, float viPixelAspect, WorkloadConfiguration &workloadConfig);
++        void threadConfigurationUpdate(hlslpp::uint2 viFbSize, float viPixelAspect, uint32_t layoutRows, WorkloadConfiguration &workloadConfig);
+         void threadConfigurationValidate();
+         void threadRenderFrame(GameFrame &curFrame, const GameFrame &prevFrame, const WorkloadConfiguration &workloadConfig,
+diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuffer_renderer.cpp
+index 0b9b84f..07ff5ac 100644
+--- a/src/render/rt64_framebuffer_renderer.cpp
++++ b/src/render/rt64_framebuffer_renderer.cpp
+@@ -4,4 +4,5 @@
+ 
+ #include "rt64_framebuffer_renderer.h"
++#include "rt64_projection_processor.h"
+ 
+ #include "../include/rt64_extended_gbi.h"
+@@ -55,5 +56,5 @@ namespace RT64 {
+     // Helper functions.
+     
+-    RenderRect convertFixedRect(FixedRect rect, hlslpp::float2 resScale, int32_t fbWidth, float aspectRatioScale, float extOriginPercentage, int32_t horizontalMisalignment, uint16_t leftOrigin, uint16_t rightOrigin) {
++    RenderRect convertFixedRect(FixedRect rect, hlslpp::float2 resScale, int32_t fbWidth, float aspectRatioScale, float extOriginPercentage, int32_t horizontalMisalignment, uint16_t leftOrigin, uint16_t rightOrigin, bool layoutScaled = false) {
+         if (!rect.isNull()) {
+             auto computeOrigin = [=](uint16_t origin) {
+@@ -75,6 +76,8 @@ namespace RT64 {
+             // dimmed sides of its spotlight, centered rects, drew a pixel left of the light between them, a line left
+             // undimmed down the light's left edge and one dimmed twice down its right).
++            // One of a 2D layout narrower than the framebuffer (gEXSetLayoutRows) isn't on that grid at all, and stays on the
++            // pixel nearest it.
+             auto correctMisalignment = [=](int32_t coord, uint16_t origin) {
+-                if (origin < G_EX_ORIGIN_NONE) {
++                if ((origin < G_EX_ORIGIN_NONE) && !layoutScaled) {
+                     const int32_t alignment = int32_t(std::lround(resScale[1]));
+                     if (origin > G_EX_ORIGIN_CENTER) {
+@@ -112,5 +115,5 @@ namespace RT64 {
+     }
+     
+-    RenderViewport convertViewportRect(FixedRect rect, hlslpp::float2 resScale, int32_t fbWidth, float aspectRatioScale, float extOriginPercentage, float horizontalMisalignment, uint16_t leftOrigin, uint16_t rightOrigin) {
++    RenderViewport convertViewportRect(FixedRect rect, hlslpp::float2 resScale, int32_t fbWidth, float aspectRatioScale, float extOriginPercentage, float horizontalMisalignment, uint16_t leftOrigin, uint16_t rightOrigin, bool layoutScaled = false) {
+         auto computeOrigin = [=](uint16_t origin) {
+             if (origin < G_EX_ORIGIN_NONE) {
+@@ -124,5 +127,5 @@ namespace RT64 {
+         // As convertFixedRect's: toward the origin's edge, up on the right half, one on the grid staying put.
+         auto correctMisalignment = [=](float coord, uint16_t origin) {
+-            if (origin < G_EX_ORIGIN_NONE) {
++            if ((origin < G_EX_ORIGIN_NONE) && !layoutScaled) {
+                 if (origin > G_EX_ORIGIN_CENTER) {
+                     const float remainder = std::fmod(-(coord + horizontalMisalignment), resScale[1]);
+@@ -1849,4 +1852,8 @@ namespace RT64 {
+         const bool adjustRatio = (abs((scissorRatio / p.aspectRatioSource) - 1.0f) < SimilarityPercentage);
+         const float aspectRatioScale = adjustRatio ? (p.aspectRatioTarget / p.aspectRatioSource) : 1.0f;
++        // Rects that don't span the scissor's width are narrowed to the game's 4:3 layout (gEXSetLayoutRows) with the
++        // picture's own widening.
++        const float layoutScale = adjustRatio ? p.layoutScale : 1.0f;
++        const bool layoutScaled = (layoutScale < 1.0f);
+         InstanceDrawCall instanceDrawCall;
+         interop::RenderIndices renderIndices;
+@@ -1968,8 +1975,9 @@ namespace RT64 {
+                     // A regular rectangle that should correct its misalignment.
+                     else {
++                        invRatioScale *= layoutScale;
+                         horizontalMisalignment = int32_t(p.horizontalMisalignment);
+                     }
+ 
+-                    clearRect.rect = convertFixedRect(call.callDesc.rect, p.resolutionScale, p.fbWidth, invRatioScale, extOriginPercentage, horizontalMisalignment, call.callDesc.rectLeftOrigin, call.callDesc.rectRightOrigin);
++                    clearRect.rect = convertFixedRect(call.callDesc.rect, p.resolutionScale, p.fbWidth, invRatioScale, extOriginPercentage, horizontalMisalignment, call.callDesc.rectLeftOrigin, call.callDesc.rectRightOrigin, layoutScaled);
+                 }
+                 else if (call.callDesc.extendedType != DrawExtendedType::None) {
+@@ -2088,6 +2096,7 @@ namespace RT64 {
+                             // orthographic one is left as it is: a quad that fills a 2D screen is more often a menu's
+                             // picture than a cover. Only here does the scale change between a projection's calls.
+-                            if ((proj.type == Projection::Type::Perspective) && (projInvRatioScale == 1.0f) && (aspectRatioScale > 1.0f)) {
+-                                triangles.screenScale.x = call.callDesc.coversViewport ? aspectRatioScale : 1.0f;
++                            if ((proj.type == Projection::Type::Perspective) && (projInvRatioScale == 1.0f) && ((aspectRatioScale > 1.0f) || layoutScaled)) {
++                                const float widening = aspectRatioScale / ProjectionProcessor::layoutNarrowing(drawData, proj.transformsIndex, layoutScale);
++                                triangles.screenScale.x = call.callDesc.coversViewport ? widening : 1.0f;
+                             }
+ #                       endif
+@@ -2113,8 +2122,9 @@ namespace RT64 {
+                             }
+                             else {
++                                invRatioScale *= layoutScale;
+                                 horizontalMisalignment = p.horizontalMisalignment;
+                             }
+ 
+-                            RenderViewport viewportRect = convertViewportRect(call.callDesc.rect, p.resolutionScale, p.fbWidth, invRatioScale, callOriginPercentage, horizontalMisalignment, call.callDesc.rectLeftOrigin, call.callDesc.rectRightOrigin);
++                            RenderViewport viewportRect = convertViewportRect(call.callDesc.rect, p.resolutionScale, p.fbWidth, invRatioScale, callOriginPercentage, horizontalMisalignment, call.callDesc.rectLeftOrigin, call.callDesc.rectRightOrigin, layoutScaled);
+                             triangles.screenScale = { viewportRect.width / framebuffer.viewport.width, viewportRect.height / framebuffer.viewport.height };
+                             triangles.screenOffset.x = halfPixelOffset.x + ((viewportRect.x + viewportRect.width / 2.0f) - halfViewportSize.x) / halfViewportSize.x;
+@@ -2248,5 +2258,5 @@ namespace RT64 {
+                         }
+ 
+-                        triangles.scissor = convertFixedRect(call.callDesc.scissorRect, p.resolutionScale, p.fbWidth, invRatioScale, callOriginPercentage, int32_t(horizontalMisalignment), call.callDesc.scissorLeftOrigin, call.callDesc.scissorRightOrigin);
++                        triangles.scissor = convertFixedRect(call.callDesc.scissorRect, p.resolutionScale, p.fbWidth, invRatioScale, callOriginPercentage, int32_t(horizontalMisalignment), call.callDesc.scissorLeftOrigin, call.callDesc.scissorRightOrigin, layoutScaled);
+ 
+                         bool usesViewport = (proj.type == Projection::Type::Perspective) || (proj.type == Projection::Type::Orthographic);
+@@ -2277,5 +2287,5 @@ namespace RT64 {
+                                 triangles.scissor.right, triangles.scissor.bottom, triangles.screenScale.x, triangles.screenScale.y, triangles.screenOffset.x,
+                                 triangles.screenOffset.y, framebuffer.viewport.width, framebuffer.viewport.height, float(p.resolutionScale.x), float(p.resolutionScale.y), p.fbWidth,
+-                                p.fbHeight, aspectRatioScale);
++                                p.fbHeight, aspectRatioScale, layoutScale);
+                         }
+ 
+@@ -2353,5 +2363,5 @@ namespace RT64 {
+                     frameDump->addDraw(*p.curWorkload, p.fbPairIndex, proj, call, 'F', fillRect.left, fillRect.top, fillRect.right, fillRect.bottom, 1.0f, 1.0f,
+                         0.0f, 0.0f, framebuffer.viewport.width, framebuffer.viewport.height, float(p.resolutionScale.x), float(p.resolutionScale.y), p.fbWidth,
+-                        p.fbHeight, aspectRatioScale);
++                        p.fbHeight, aspectRatioScale, layoutScale);
+                 }
+ 
+diff --git a/src/render/rt64_framebuffer_renderer.h b/src/render/rt64_framebuffer_renderer.h
+index 11a9010..7bce79d 100644
+--- a/src/render/rt64_framebuffer_renderer.h
++++ b/src/render/rt64_framebuffer_renderer.h
+@@ -188,4 +188,5 @@ namespace RT64 {
+             float aspectRatioSource;
+             float aspectRatioTarget;
++            float layoutScale = 1.0f; // WorkloadQueue::WorkloadConfiguration::layoutScale.
+             float extAspectPercentage;
+             float horizontalMisalignment;
+diff --git a/src/render/rt64_projection_processor.cpp b/src/render/rt64_projection_processor.cpp
+index 3f04973..5862aa4 100644
+--- a/src/render/rt64_projection_processor.cpp
++++ b/src/render/rt64_projection_processor.cpp
+@@ -262,4 +262,24 @@ namespace RT64 {
+     // ProjectionProcessor
+ 
++    float ProjectionProcessor::layoutNarrowing(const DrawData &drawData, uint32_t transformsIndex, float layoutScale) {
++        const interop::RSPViewport &viewport = drawData.rspViewports[transformsIndex];
++        const float viewportX = fabsf(float(viewport.scale.x));
++        const float viewportY = fabsf(float(viewport.scale.y));
++        if ((layoutScale >= 1.0f) || (viewportX <= 0.0f) || (viewportY <= 0.0f)) {
++            return 1.0f;
++        }
++
++        // The shape the projection is made for is its y scale over its x scale, whatever its view turns it to. Nearer the
++        // 4:3 layout's than the viewport's own (their geometric mean between them), it is the layout's.
++        const interop::float4x4 &m = drawData.projTransforms[transformsIndex];
++        auto columnLength = [&](uint32_t c) {
++            return sqrtf(float(m[0][c]) * float(m[0][c]) + float(m[1][c]) * float(m[1][c]) + float(m[2][c]) * float(m[2][c]));
++        };
++
++        const float shape = columnLength(1) * viewportY;
++        const float viewportShape = columnLength(0) * viewportX;
++        return (shape < (viewportShape * sqrtf(layoutScale))) ? layoutScale : 1.0f;
++    }
++
+     ProjectionProcessor::ProjectionProcessor() { }
+ 
+@@ -343,5 +363,5 @@ namespace RT64 {
+             }
+  
+-            float projRatioScale = adjustAspectRatio ? (1.0f / p.aspectRatioScale) : 1.0f;
++            float projRatioScale = adjustAspectRatio ? (layoutNarrowing(drawData, proj.transformsIndex, p.layoutScale) / p.aspectRatioScale) : 1.0f;
+             interop::float4x4 &viewMatrix = drawData.modViewTransforms[proj.transformsIndex];
+             interop::float4x4 &projMatrix = drawData.modProjTransforms[proj.transformsIndex];
+diff --git a/src/render/rt64_projection_processor.h b/src/render/rt64_projection_processor.h
+index ac24930..8d3d90f 100644
+--- a/src/render/rt64_projection_processor.h
++++ b/src/render/rt64_projection_processor.h
+@@ -10,4 +10,6 @@
+ 
+ namespace RT64 {
++    struct DrawData;
++
+     struct ProjectionProcessor {
+         std::unique_ptr<BufferUploader> bufferUploader;
+@@ -22,6 +24,12 @@ namespace RT64 {
+             float prevFrameWeight = 0.0f;
+             float aspectRatioScale = 1.0f;
++            float layoutScale = 1.0f;
+         };
+ 
++        // How much narrower a projection widened to the picture is drawn in a screen wider than 4:3 whose 2D the game
++        // lays out for a 4:3 one (gEXSetLayoutRows): layoutScale for one shaped for the 4:3 layout, which its viewport
++        // would stretch, and 1 for one the game shaped for its viewport.
++        static float layoutNarrowing(const DrawData &drawData, uint32_t transformsIndex, float layoutScale);
++
+         ProjectionProcessor();
+         ~ProjectionProcessor();
