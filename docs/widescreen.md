@@ -140,6 +140,12 @@ world's is, and widened with it; the border's fills as wide as the view are wide
 pair the line between a top and a bottom quarter stopped at the 4:3 picture's edges. A frame of one view is left as it
 was: its weapon's viewport spans the screen. Turok 2's two players draw no weapon in either half.
 
+A view as wide as the screen, a half of Turok 2's two players, goes on in its HUD's pair instead. Turok 2 draws text
+over a view after its HUD (a deathmatch player's set-up before play: Load, Edit Name, Handicap, the Rumble Pak notice),
+and in a pair of its own the upper half's was judged by the half's scissor, 480x179, far from 4:3, so RT64 stretched the
+text with the view, half as wide again at 1280x661. The lower half's was in shape, since the frame ends there under a
+full-screen scissor. The HUD's pair is 4:3-shaped for both.
+
 On the web page, RT64 is built with N64Recomp-browser's `RT64_PARTIAL_SCREEN_PAIRS` (always on with Emscripten), which
 judges a pair that draws into the shown framebuffer under scissors narrower than nine tenths of its width by the whole
 screen, unless it drew under an extended scissor: a game that sends a view in an RSP task of its own (Mario Party 3)
