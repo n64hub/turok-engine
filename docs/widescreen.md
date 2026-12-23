@@ -146,6 +146,20 @@ and in a pair of its own the upper half's was judged by the half's scissor, 480x
 text with the view, half as wide again at 1280x661. The lower half's was in shape, since the frame ends there under a
 full-screen scissor. The HUD's pair is 4:3-shaped for both.
 
+A quarter's text is in shape in its own pair, but with no anchoring RT64 keeps its shape around the window's centre,
+and at 1280x661 the left-hand quarters' stood right of their middle and the right-hand ones' left of theirs. So
+`turok_hud_end` in a view narrower than the screen sets gEXSetAutoAnchor's mode 3 with the view
+(`runtime-patches/rt64-8-text-after-a-views-hud.patch`): what is drawn under the view's scissor from there to the next
+view's HUD keeps its place around the view's centre, a fraction of the whole window as the crosshair's is. Mode 2 would
+send the lines near the view's top and bottom to its sides. The border's fills are drawn there too, and reach the
+view's sides, so those are left to be widened with the view.
+
+The set-up's figure of the player is a 3D model, drawn after the HUD as well. The frame ends under a full-screen
+scissor, and in one pair with what is drawn under that, the last view's figure (the bottom right quarter's with four
+players, the bottom left's with three) was judged by the whole screen, as the weapon in the HUD's pair is above, and
+stood toward the window's middle where the other views' stood in theirs. So in mode 3 RT64 also starts a new pair where
+the drawing leaves the view's scissor, or comes back to it.
+
 On the web page, RT64 is built with N64Recomp-browser's `RT64_PARTIAL_SCREEN_PAIRS` (always on with Emscripten), which
 judges a pair that draws into the shown framebuffer under scissors narrower than nine tenths of its width by the whole
 screen, unless it drew under an extended scissor: a game that sends a view in an RSP task of its own (Mario Party 3)

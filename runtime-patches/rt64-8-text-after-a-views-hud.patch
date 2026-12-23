@@ -1,0 +1,107 @@
+diff --git a/src/gbi/rt64_gbi_extended.cpp b/src/gbi/rt64_gbi_extended.cpp
+index c7d8707..45482f3 100644
+--- a/src/gbi/rt64_gbi_extended.cpp
++++ b/src/gbi/rt64_gbi_extended.cpp
+@@ -90,5 +90,5 @@ namespace RT64 {
+         void setAutoAnchorV1(State *state, DisplayList **dl) {
+             const uint8_t mode = uint8_t((*dl)->p1(0, 8));
+-            if (mode == 2) {
++            if ((mode == 2) || (mode == 3)) {
+                 *dl = *dl + 1;
+                 state->rdp->setAutoAnchor(mode, (*dl)->p0(16, 16), (*dl)->p0(0, 16), (*dl)->p1(16, 16), (*dl)->p1(0, 16));
+diff --git a/src/hle/rt64_rdp.cpp b/src/hle/rt64_rdp.cpp
+index 7d7a1c8..1e99372 100644
+--- a/src/hle/rt64_rdp.cpp
++++ b/src/hle/rt64_rdp.cpp
+@@ -117,4 +117,15 @@ namespace RT64 {
+     
+     void RDP::checkFramebufferPair() {
++        // What a view draws after its HUD (setAutoAnchor's mode 3) and what is
++        // drawn past the view after it are framebuffer pairs of their own: a
++        // pair is judged by every scissor it drew under, so with what covers
++        // the screen at the end of the frame (the border, a clock) the last
++        // view's 3D was taken for a part of the screen, not a view, and kept
++        // at 4:3 around the window's centre.
++        if ((extended.autoAnchor == 3) && (underAutoAnchorView() != extended.autoAnchorUnderView)) {
++            extended.autoAnchorUnderView = !extended.autoAnchorUnderView;
++            colorImage.changed = true;
++        }
++
+         if (colorImage.changed || depthImage.changed) {
+             state->flush();
+@@ -1162,4 +1173,14 @@ namespace RT64 {
+         extended.autoAnchorView[2] = lrx;
+         extended.autoAnchorView[3] = lry;
++        extended.autoAnchorUnderView = true;
++    }
++
++    // Whether the scissor is autoAnchorView's own, to a pixel, as the game's
++    // code can open the screen's last column.
++    bool RDP::underAutoAnchorView() const {
++        const FixedRect &scissorRect = scissorRectStack[scissorStackSize - 1];
++        const int32_t (&view)[4] = extended.autoAnchorView;
++        return !scissorRect.isNull() && (abs(scissorRect.ulx - view[0]) <= 4) && (abs(scissorRect.uly - view[1]) <= 4) &&
++            (abs(scissorRect.lrx - view[2]) <= 4) && (abs(scissorRect.lry - view[3]) <= 4);
+     }
+ 
+@@ -1205,4 +1226,24 @@ namespace RT64 {
+         const int32_t height = vy1 - vy0;
+         ExtendedAlignment result = extAlignment;
++        // Mode 3, what a view draws after its HUD (its text, its border):
++        // every rectangle keeps its place around the view's centre, but for
++        // one that reaches a side of the view, the border's, which stays on
++        // it. The mode holds until the next view's HUD, so it is only for
++        // what is drawn under the view's own scissor: the next view's clears
++        // and what covers the screen are placed as ever.
++        if (extended.autoAnchor == 3) {
++            vx0 = extended.autoAnchorView[0];
++            vx1 = extended.autoAnchorView[2];
++            if (underAutoAnchorView() && (ulx > vx0 + 4) && (lrx + 4 < vx1)) {
++                const uint16_t origin = edgeOrigin((vx0 + vx1) / 2);
++                result.leftOrigin = origin;
++                result.rightOrigin = origin;
++                result.leftOffset += originOffset(origin);
++                result.rightOffset += originOffset(origin);
++                result.windowOrigins = true;
++            }
++            return result;
++        }
++
+         // As wide as the screen (a tint over the whole view, a menu's
+         // dimming, a cutscene's black bars): left as it is, so RT64
+diff --git a/src/hle/rt64_rdp.h b/src/hle/rt64_rdp.h
+index 2e33a00..ac0efc6 100644
+--- a/src/hle/rt64_rdp.h
++++ b/src/hle/rt64_rdp.h
+@@ -113,7 +113,9 @@ namespace RT64 {
+             // alignment (the Turok games' HUDs): by where each rectangle
+             // sits on the screen, or in a view of a split screen. 0 off, 1
+-            // on, 2 on in the view autoAnchorView (ulx, uly, lrx, lry, 10.2).
++            // on, 2 on in the view autoAnchorView (ulx, uly, lrx, lry, 10.2),
++            // 3 only centred in that view, for what is drawn after its HUD.
+             uint8_t autoAnchor = 0;
+             int32_t autoAnchorView[4] = {};
++            bool autoAnchorUnderView = true; // whether mode 3's last draw was under that view's scissor
+         } extended;
+ 
+@@ -217,4 +219,5 @@ namespace RT64 {
+         void setAutoAnchor(uint8_t mode, int32_t ulx, int32_t uly, int32_t lrx, int32_t lry);
+         ExtendedAlignment autoAnchorAlignment(int32_t ulx, int32_t uly, int32_t lrx, int32_t lry, const ExtendedAlignment &extAlignment) const;
++        bool underAutoAnchorView() const;
+         void setScissorAlign(const ExtendedAlignment &extAlignment);
+         void setRectAspect(uint8_t aspect);
+diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuffer_renderer.cpp
+index 3614aaa..8fcadd3 100644
+--- a/src/render/rt64_framebuffer_renderer.cpp
++++ b/src/render/rt64_framebuffer_renderer.cpp
+@@ -2074,5 +2074,9 @@ namespace RT64 {
+                         }
+ 
+-                        triangles.scissor = convertFixedRect(call.callDesc.scissorRect, p.resolutionScale, p.fbWidth, invRatioScale, callOriginPercentage, int32_t(horizontalMisalignment), call.callDesc.scissorLeftOrigin, call.callDesc.scissorRightOrigin, layoutScaled);
++                        // A rect placed by its view's centre is under the view's scissor, which is as wide as the view is drawn:
++                        // narrowed around the window's centre with the rect's scale, it cut the rect off at the 4:3 picture's side.
++                        const bool viewScissor = call.callDesc.rectWindowOrigins && (call.callDesc.scissorLeftOrigin == G_EX_ORIGIN_NONE) &&
++                            (call.callDesc.scissorRightOrigin == G_EX_ORIGIN_NONE);
++                        triangles.scissor = convertFixedRect(call.callDesc.scissorRect, p.resolutionScale, p.fbWidth, viewScissor ? 1.0f : invRatioScale, callOriginPercentage, int32_t(horizontalMisalignment), call.callDesc.scissorLeftOrigin, call.callDesc.scissorRightOrigin, layoutScaled);
+ 
+                         bool usesViewport = (proj.type == Projection::Type::Perspective) || (proj.type == Projection::Type::Orthographic);
