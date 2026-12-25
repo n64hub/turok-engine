@@ -245,6 +245,17 @@ the hand: without the group, 13 of 301 frames between the game's own had the han
 the midpoint of the frames either side, up to 45; with it, none more than 1, while the scene behind it turned 26 to 48
 pixels and more from where it started.
 
+Moved in the world, the weapon still didn't keep its place while the view turned. The camera's matrix is moved an
+element at a time, and the weapon's parts each along a straight line from where they were to where they will be, with
+their rotation turned at a constant rate: a turn takes both around a circle, and midway each has cut its corner in its
+own way. So in the frames between the game's own the weapon came nearer and lower and its parts slid against each other,
+by the square of the turn in one of the game's frames, and each of the game's own put it back: a shake at the game's
+rate, nothing to see in a slow turn and plain in a fast one. So the group has `G_EX_GROUP_FOLLOWS_VIEW` too
+(`runtime-patches/`, `rt64-11`): RT64 moves each of its matrices as the camera sees them, from the place against the
+camera of the last frame to this one's, and puts the result into the world with the camera it draws that frame with,
+whatever way that camera was moved. What the game moves the weapon by itself, its bob, its sway and a shot's kick,
+is still moved smoothly between two frames.
+
 RT64 interpolates a frame only when the framebuffer the VI shows is one the frame drew, so it needs to find it at the
 VI's origin (What a game needs first) as much as widescreen does. Turok 3's page presented the game's own 30 a second
 until it did; now its desktop build presents 57-60 a second at Framerate Display on a 59 Hz display (30 at Original),
