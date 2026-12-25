@@ -65,6 +65,15 @@ applied a patch since edited, renamed or removed takes the new one without being
   isn't its frame's last, leaves the present to the list that ends the frame, so a frame sent as two lists goes out once
   and whole (`docs/input_lag.md`, The map). It is a function, not a member to write: RecompFrontend compiles RT64's
   `State` without the defines that give it some of its members, so what it writes past those lands in another place.
+- `rt64-11-a-held-weapon-is-interpolated-as-the-camera-sees-it.patch`: a bit of gEXMatrixGroup's third word that RT64
+  leaves unused, `G_EX_GROUP_FOLLOWS_VIEW` (0x04000000), for a model group the camera carries: between two of the
+  game's frames its matrices are moved from their place against the camera in the one to their place against it in the
+  other, and put back into the world by the camera the frame is drawn with. `turok_weapon_begin` (`src/widescreen.cpp`)
+  sets it for the weapon in the player's hands, which moved in the world came nearer and lower between two of the
+  game's frames, its parts sliding against each other, while the view turned fast (`docs/widescreen.md`, The weapon).
+  With a camera that isn't moved between the two (a turn of more than 20 degrees from rest is taken for a cut), they are
+  drawn where the game's frame has them.
+  Groups without the bit are moved as before.
 - `RecompFrontend-1-msaa-8x.patch`: the Graphics tab's MS Anti-Aliasing offers 8X beside None, 2X and 4X, greyed out
   where the GPU can't take 8 samples, as 4X already is where it can't take 4. RT64 draws 8X with its own sample
   positions, as it does 2X and 4X; upstream RecompFrontend leaves the choice out. 2X stays the default. On a web page

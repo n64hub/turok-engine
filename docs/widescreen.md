@@ -234,8 +234,7 @@ So a game hooks the weapon's draw: `turok_weapon_begin` before it and `turok_wea
 it. While RT64 interpolates, the first writes a matrix group for the modelview whose position and rotation always
 interpolate (`gEXMatrixGroup`, `G_EX_ID_AUTO`, `G_EX_COMPONENT_INTERPOLATE`; the rest as RT64 does without one),
 and the second pops it. With the id left to RT64, its matrices are still matched to the last frame's by their calls,
-as without the group: only the snap is gone, so the weapon moves with the camera that draws it. On a camera cut's
-frame (above) neither writes anything, so the weapon is at the new shot at once, as the camera is. Unlike the frame's
+as without the group: only the snap is gone, so the weapon moves with the camera that draws it. Unlike the frame's
 base, where such a group tore the level, this group holds only the weapon's few matrices, which all move with the
 camera.
 
@@ -244,6 +243,33 @@ in reversals every frame of the game's, with the weapon's place found in each pr
 the hand: without the group, 13 of 301 frames between the game's own had the hand more than 8 pixels (of 480) off
 the midpoint of the frames either side, up to 45; with it, none more than 1, while the scene behind it turned 26 to 48
 pixels and more from where it started.
+
+Moved in the world, the weapon still didn't keep its place while the view turned. The camera's matrix is moved an
+element at a time, and the weapon's parts each along a straight line from where they were to where they will be, with
+their rotation turned at a constant rate: a turn takes both around a circle, and midway each has cut its corner in its
+own way. So in the frames between the game's own the weapon came nearer and lower and its parts slid against each other,
+by the square of the turn in one of the game's frames, and each of the game's own put it back: a shake at the game's
+rate, nothing to see in a slow turn and plain in a fast one. So the group has `G_EX_GROUP_FOLLOWS_VIEW` too
+(`runtime-patches/`, `rt64-11`): RT64 moves each of its matrices as the camera sees them, from the place against the
+camera of the last frame to this one's, and puts the result into the world with the camera it draws that frame with,
+whatever way that camera was moved. What the game moves the weapon by itself, its bob, its sway and a shot's kick,
+is still moved smoothly between two frames.
+
+And where RT64 draws a frame with a camera it didn't move, the weapon isn't moved either. A turn on the spot of more than
+20 degrees in one of the game's frames, which a flick of the mouse makes, RT64 takes for a cut to another shot
+(`isCameraCut()`), and the frames between draw the room as the game's next frame has it. The weapon's matrices could be
+paired with the last frame's all the same, and moved in the world they put it a part of that turn off to the side, or
+took it apart, for a frame. The same goes for a turn of more than 45 degrees, a cut to the engine itself (above): its
+frame has the weapon's group like any other. Left out of it there, the weapon was still matched to the last frame's by
+RT64 and turned on the spot between the two.
+
+Measured in Turok 3's first level at Framerate Manual 60 and 165, a scripted mouse and stick turning the view, from each
+part's matrix as RT64 draws it against where the game's two frames put it before the camera (pixels of a 720-high
+picture): moved in the world, the weapon's parts were up to 1.3 pixels off in turns under 5 degrees a frame of the
+game's, 4.6 at 5 to 10 and 8.1 at 10 to 15; as the camera sees them, 0.01 in every turn. And with the weapon found in the
+pictures: at 60, moved in the world, a flick threw it 48 to 170 pixels aside for a frame, four times in one play; with
+the group as it is now, in flicks of up to and past 45 degrees a frame, no frame of 265 between the game's own had it
+more than 15 pixels from its place in both of the game's frames either side.
 
 RT64 interpolates a frame only when the framebuffer the VI shows is one the frame drew, so it needs to find it at the
 VI's origin (What a game needs first) as much as widescreen does. Turok 3's page presented the game's own 30 a second
