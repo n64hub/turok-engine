@@ -12,12 +12,14 @@ to cut; what is here is the games' own, and the presentation mode a game picks.
 A frame (func_00287248) runs in this order:
 
 1. The frame's display list starts (`turok_frame_begin`).
-2. The world is drawn (func_0027ECF0), with the camera where the last update left it.
+2. The camera moves (func_0027ECF0) to where the last update left the player, and writes the frame's matrix.
 3. The pads are latched (func_002857C8: each pad's stick and buttons, as the retrace handler last read them, become
    the frame's).
-4. The game mode's update runs. On foot, the player update (func_00251FC4) moves and turns each player, and then
-   fills in each player's stick and buttons from the latched pads (func_00246BC0, into +0xA40 of the player: the
-   stick's x at +0xA54, its y at +0xA58).
+4. The game mode's tick runs. In a level, func_00220530 chooses the rooms and objects in the camera's view
+   (func_00221210, func_002216DC, func_00221A24), draws them and the weapon in the player's hands (func_0027F2C4), then
+   updates the world (func_00226490), and lets go of the rooms it chose (func_00226724). On foot, the player update
+   (func_00251FC4) moves and turns each player there, and then fills in each player's stick and buttons from the
+   latched pads (func_00246BC0, into +0xA40 of the player: the stick's x at +0xA54, its y at +0xA58).
 5. The HUD and the rest are drawn, and the frame's task is sent (func_00286B58).
 
 A press read just before frame N's latch was used by no move or turn of frame N, whose update ran before the fill:
@@ -31,11 +33,18 @@ Turok 2's `us.toml` changes the order in two places:
 
 - The player update fills in the players' input before it moves them instead of after, from the same latched pads
   (the fill is called for the list at +0x20 of its argument at its start, and its own call is taken out).
-- The world is drawn just after the update instead of before it, so the camera it draws with is the one this frame's
-  update turned.
+- A level's frame goes through the same cycle from its update on: the update, the release of the rooms the last
+  drawing chose, the camera, and then the choosing and the drawing (Turok 2's `src/game/frame_order.cpp`). The frame's
+  picture is then all of what its own update left, and each part still follows the one it followed.
 
-The game mode's update writes into the frame's display list as well (about 18 KB a frame on foot), now before the
-world rather than after it. With both, the trace's camera moves in the first frame after the poll.
+With both, the trace's camera moves in the first frame after the poll.
+
+Moving only the camera, from before the tick to after it, cuts the lag as much, and Turok 2 v0.2.16 to v0.2.44 did
+that. The display list only points at the camera's matrix, so the frame was drawn with its own camera, but its rooms
+and objects had been chosen, and the weapon culled and placed, with the camera of the frame before. In a turn of a few
+degrees a frame nothing shows. In one of 70 degrees and more, a fast flick of the mouse, the side the view turned to
+was the fog's flat colour and the player's hand was gone until the first slower frame. Whatever is moved in a frame's
+order goes together with what reads it.
 
 ### When the frame starts
 
