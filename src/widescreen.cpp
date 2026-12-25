@@ -710,14 +710,16 @@ extern "C" void turok_hud_end(uint8_t* rdram) {
 // always moved smoothly (G_EX_COMPONENT_INTERPOLATE, the rest RT64's own), and as the camera sees them
 // (G_EX_GROUP_FOLLOWS_VIEW, runtime-patches' rt64-11): moved in the world, the weapon came nearer and lower between two
 // of the game's frames, and its parts slid against each other, the more the faster the view turned. A camera cut's
-// frame leaves it out, so the weapon is at the new shot at once, with the camera (turok_frame_end). weapon_end does
-// nothing unless weapon_begin wrote its group.
+// frame has it too: with a view matched to none of the last's (turok_frame_end), the group's weapon is drawn where the
+// game has it, at the new shot at once. Without the group RT64 still matched the weapon's matrices to the last frame's
+// and turned it on the spot between the two, at a flick of the mouse past the 45 degrees that count as a cut.
+// weapon_end does nothing unless weapon_begin wrote its group.
 extern "C" void turok_weapon_begin(uint8_t* rdram) {
     if (weapon_open) {
         return;
     }
     uint32_t head;
-    if (!interpolating() || camera_cut || !head_valid(rdram, &head)) {
+    if (!interpolating() || !head_valid(rdram, &head)) {
         return;
     }
     constexpr uint32_t kSkip = 0, kInterpolate = 1, kAuto = 2; // G_EX_COMPONENT_*

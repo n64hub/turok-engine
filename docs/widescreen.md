@@ -234,8 +234,7 @@ So a game hooks the weapon's draw: `turok_weapon_begin` before it and `turok_wea
 it. While RT64 interpolates, the first writes a matrix group for the modelview whose position and rotation always
 interpolate (`gEXMatrixGroup`, `G_EX_ID_AUTO`, `G_EX_COMPONENT_INTERPOLATE`; the rest as RT64 does without one),
 and the second pops it. With the id left to RT64, its matrices are still matched to the last frame's by their calls,
-as without the group: only the snap is gone, so the weapon moves with the camera that draws it. On a camera cut's
-frame (above) neither writes anything, so the weapon is at the new shot at once, as the camera is. Unlike the frame's
+as without the group: only the snap is gone, so the weapon moves with the camera that draws it. Unlike the frame's
 base, where such a group tore the level, this group holds only the weapon's few matrices, which all move with the
 camera.
 
@@ -260,7 +259,9 @@ And where RT64 draws a frame with a camera it didn't move, the weapon isn't move
 20 degrees in one of the game's frames, which a flick of the mouse makes, RT64 takes for a cut to another shot
 (`isCameraCut()`), and the frames between draw the room as the game's next frame has it. The weapon's matrices could be
 paired with the last frame's all the same, and moved in the world they put it a part of that turn off to the side, or
-took it apart, for a frame.
+took it apart, for a frame. The same goes for a turn of more than 45 degrees, a cut to the engine itself (above): its
+frame has the weapon's group like any other. Left out of it there, the weapon was still matched to the last frame's by
+RT64 and turned on the spot between the two.
 
 RT64 interpolates a frame only when the framebuffer the VI shows is one the frame drew, so it needs to find it at the
 VI's origin (What a game needs first) as much as widescreen does. Turok 3's page presented the game's own 30 a second
