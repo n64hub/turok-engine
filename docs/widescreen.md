@@ -256,6 +256,12 @@ camera of the last frame to this one's, and puts the result into the world with 
 whatever way that camera was moved. What the game moves the weapon by itself, its bob, its sway and a shot's kick,
 is still moved smoothly between two frames.
 
+And where RT64 draws a frame with a camera it didn't move, the weapon isn't moved either. A turn on the spot of more than
+20 degrees in one of the game's frames, which a flick of the mouse makes, RT64 takes for a cut to another shot
+(`isCameraCut()`), and the frames between draw the room as the game's next frame has it. The weapon's matrices could be
+paired with the last frame's all the same, and moved in the world they put it a part of that turn off to the side, or
+took it apart, for a frame.
+
 RT64 interpolates a frame only when the framebuffer the VI shows is one the frame drew, so it needs to find it at the
 VI's origin (What a game needs first) as much as widescreen does. Turok 3's page presented the game's own 30 a second
 until it did; now its desktop build presents 57-60 a second at Framerate Display on a 59 Hz display (30 at Original),

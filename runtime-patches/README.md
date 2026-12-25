@@ -71,6 +71,8 @@ applied a patch since edited, renamed or removed takes the new one without being
   other, and put back into the world by the camera the frame is drawn with. `turok_weapon_begin` (`src/widescreen.cpp`)
   sets it for the weapon in the player's hands, which moved in the world came nearer and lower between two of the
   game's frames, its parts sliding against each other, while the view turned fast (`docs/widescreen.md`, The weapon).
+  With a camera that isn't moved between the two (a turn of more than 20 degrees from rest is taken for a cut), they are
+  drawn where the game's frame has them.
   Groups without the bit are moved as before.
 - `RecompFrontend-1-msaa-8x.patch`: the Graphics tab's MS Anti-Aliasing offers 8X beside None, 2X and 4X, greyed out
   where the GPU can't take 8 samples, as 4X already is where it can't take 4. RT64 draws 8X with its own sample
