@@ -1,0 +1,123 @@
+diff --git a/include/rt64_extended_gbi.h b/include/rt64_extended_gbi.h
+index 5250cd3..1ade736 100644
+--- a/include/rt64_extended_gbi.h
++++ b/include/rt64_extended_gbi.h
+@@ -103,4 +103,8 @@
+ #define G_EX_INTERPOLATE_DECOMPOSE  0x1
+ 
++// Or'd into the third word of gEXMatrixGroup for a model group that the camera carries (a held weapon): its transforms
++// are interpolated as the camera sees them, not where they are in the world.
++#define G_EX_GROUP_FOLLOWS_VIEW     0x04000000
++
+ #define G_EX_ORDER_LINEAR           0x0
+ #define G_EX_ORDER_AUTO             0x1
+diff --git a/src/gbi/rt64_gbi_extended.cpp b/src/gbi/rt64_gbi_extended.cpp
+index 45482f3..c36d1f6 100644
+--- a/src/gbi/rt64_gbi_extended.cpp
++++ b/src/gbi/rt64_gbi_extended.cpp
+@@ -163,5 +163,6 @@ namespace RT64 {
+             const uint8_t aspect = (*dl)->p0(20, 2);
+             const uint8_t lookat = (*dl)->p0(24, 2);
+-            state->rsp->matrixId(id, push, proj, mode, pos, rot, scale, skew, persp, vpos, vtc, tile, lookat, order, aspect, editable, idIsAddress, editGroup);
++            const uint8_t followsView = (*dl)->p0(26, 1);
++            state->rsp->matrixId(id, push, proj, mode, pos, rot, scale, skew, persp, vpos, vtc, tile, lookat, order, aspect, editable, idIsAddress, editGroup, followsView);
+         }
+ 
+diff --git a/src/hle/rt64_rsp.cpp b/src/hle/rt64_rsp.cpp
+index 588f359..36b8668 100644
+--- a/src/hle/rt64_rsp.cpp
++++ b/src/hle/rt64_rsp.cpp
+@@ -1323,5 +1323,5 @@ namespace RT64 {
+     }
+ 
+-    void RSP::matrixId(uint32_t id, bool push, bool proj, bool decompose, uint8_t pos, uint8_t rot, uint8_t scale, uint8_t skew, uint8_t persp, uint8_t vpos, uint8_t vtc, uint8_t tile, uint8_t lookat, uint8_t order, uint8_t aspect, uint8_t editable, bool idIsAddress, bool editGroup) {
++    void RSP::matrixId(uint32_t id, bool push, bool proj, bool decompose, uint8_t pos, uint8_t rot, uint8_t scale, uint8_t skew, uint8_t persp, uint8_t vpos, uint8_t vtc, uint8_t tile, uint8_t lookat, uint8_t order, uint8_t aspect, uint8_t editable, bool idIsAddress, bool editGroup, bool followsView) {
+         assert((idIsAddress == editGroup) && "This case is not supported yet.");
+ 
+@@ -1341,4 +1341,5 @@ namespace RT64 {
+                 dstGroup->aspectMode = aspect;
+                 dstGroup->editable = editable;
++                dstGroup->followsView = followsView;
+             }
+         };
+diff --git a/src/hle/rt64_rsp.h b/src/hle/rt64_rsp.h
+index 0070d7a..d6aa92f 100644
+--- a/src/hle/rt64_rsp.h
++++ b/src/hle/rt64_rsp.h
+@@ -301,5 +301,5 @@ namespace RT64 {
+         void vertexTestZ(uint8_t vtxIndex);
+         void endVertexTestZ();
+-        void matrixId(uint32_t id, bool push, bool proj, bool decompose, uint8_t pos, uint8_t rot, uint8_t scale, uint8_t skew, uint8_t persp, uint8_t vpos, uint8_t vtc, uint8_t tile, uint8_t lookat, uint8_t order, uint8_t aspect, uint8_t editable, bool idIsAddress, bool editGroup);
++        void matrixId(uint32_t id, bool push, bool proj, bool decompose, uint8_t pos, uint8_t rot, uint8_t scale, uint8_t skew, uint8_t persp, uint8_t vpos, uint8_t vtc, uint8_t tile, uint8_t lookat, uint8_t order, uint8_t aspect, uint8_t editable, bool idIsAddress, bool editGroup, bool followsView = false);
+         void popMatrixId(uint8_t count, bool proj);
+         void forceBranch(bool force);
+diff --git a/src/hle/rt64_transform_group.h b/src/hle/rt64_transform_group.h
+index 399e665..8704dcf 100644
+--- a/src/hle/rt64_transform_group.h
++++ b/src/hle/rt64_transform_group.h
+@@ -25,4 +25,6 @@ namespace RT64 {
+         uint8_t aspectMode = G_EX_ASPECT_AUTO;
+         uint8_t editable = G_EX_EDIT_NONE;
++        // What the camera carries (G_EX_GROUP_FOLLOWS_VIEW): TransformProcessor interpolates it in the view's space.
++        bool followsView = false;
+     };
+ };
+\ No newline at end of file
+diff --git a/src/render/rt64_transform_processor.cpp b/src/render/rt64_transform_processor.cpp
+index 37e88fc..64a6615 100644
+--- a/src/render/rt64_transform_processor.cpp
++++ b/src/render/rt64_transform_processor.cpp
+@@ -10,4 +10,29 @@
+ 
+ namespace RT64 {
++    // A transform of a group the camera carries (G_EX_GROUP_FOLLOWS_VIEW), between two game frames as the camera sees it:
++    // its place against the view is interpolated, and put back into the world by the view this frame is drawn with, which
++    // process() of ProjectionProcessor has made. Interpolated in the world, a held weapon and the view turn between the
++    // same two frames in different ways (the weapon's parts each moving along a straight line, the view a component at a
++    // time), and in the frames between it came nearer and lower and its parts slid against each other, by the square of
++    // the turn, to let go of it at each game frame. False where the view has no pair or can't be undone.
++    inline bool lerpInView(const RigidBody &worldBody, const hlslpp::float4x4 &prevWorld, const hlslpp::float4x4 &curWorld,
++        const hlslpp::float4x4 &prevView, const hlslpp::float4x4 &curView, const hlslpp::float4x4 &prevDrawnView, const hlslpp::float4x4 &curDrawnView,
++        float prevWeight, float curWeight, hlslpp::float4x4 &prevMatrix, hlslpp::float4x4 &curMatrix)
++    {
++        const float MinDeterminant = 1e-6f;
++        if (!(fabsf(float(hlslpp::determinant(prevDrawnView))) > MinDeterminant) || !(fabsf(float(hlslpp::determinant(curDrawnView))) > MinDeterminant)) {
++            return false;
++        }
++
++        const hlslpp::float4x4 prevInView = hlslpp::mul(prevWorld, prevView);
++        const hlslpp::float4x4 curInView = hlslpp::mul(curWorld, curView);
++        RigidBody body = worldBody;
++        body.updateDecomposition(prevInView, worldBody.lerpDecompose);
++        body.updateDecomposition(curInView, worldBody.lerpDecompose);
++        prevMatrix = hlslpp::mul(body.lerp(prevWeight, prevInView, curInView, true), hlslpp::inverse(prevDrawnView));
++        curMatrix = hlslpp::mul(body.lerp(curWeight, prevInView, curInView, true), hlslpp::inverse(curDrawnView));
++        return true;
++    }
++
+     // TransformProcessor
+     
+@@ -43,6 +68,21 @@ namespace RT64 {
+                         const hlslpp::float4x4 prevTransform = transformMap.mapped ? hlslpp::float4x4(prevDrawData.worldTransforms[transformMap.prevTransformIndex]) : transformMap.movedPrev;
+                         const hlslpp::float4x4 &curTransform = drawData.worldTransforms[t];
+-                        prevMatrix = transformMap.rigidBody.lerp(p.prevFrameWeight, prevTransform, curTransform, true);
+-                        curMatrix = transformMap.rigidBody.lerp(p.curFrameWeight, prevTransform, curTransform, true);
++                        bool lerpedInView = false;
++                        if (drawData.transformGroups[drawData.worldTransformGroups[t]].followsView && !workload.debuggerCamera.enabled) {
++                            // The view is the one its first vertex is drawn with.
++                            const uint32_t vertexIndex = drawData.worldTransformVertexIndices[t];
++                            const uint32_t v = (vertexIndex < drawData.viewProjIndices.size()) ? drawData.viewProjIndices[vertexIndex] : UINT32_MAX;
++                            if ((v < workloadMap.viewProjections.size()) && workloadMap.viewProjections[v].mapped) {
++                                lerpedInView = lerpInView(transformMap.rigidBody, prevTransform, curTransform,
++                                    prevDrawData.viewTransforms[workloadMap.viewProjections[v].prevTransformIndex], drawData.viewTransforms[v],
++                                    drawData.prevViewTransforms[v], drawData.modViewTransforms[v], p.prevFrameWeight, p.curFrameWeight, prevMatrix, curMatrix);
++                            }
++                        }
++
++                        if (!lerpedInView) {
++                            prevMatrix = transformMap.rigidBody.lerp(p.prevFrameWeight, prevTransform, curTransform, true);
++                            curMatrix = transformMap.rigidBody.lerp(p.curFrameWeight, prevTransform, curTransform, true);
++                        }
++
+                         invMatrix = hlslpp::inverse(curMatrix);
+                         invTMatrix = hlslpp::transpose(invMatrix);

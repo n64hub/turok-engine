@@ -707,9 +707,11 @@ extern "C" void turok_hud_end(uint8_t* rdram) {
 // the mouse from still is such a start, and the weapon was drawn a whole frame of the turn ahead while the camera
 // turned half of it, a jolt sideways; while the screen shakes the matrices turn back every frame, some snapped and some
 // moved, and the weapon's parts came apart. Around it, a matrix group for the modelview whose position and rotation are
-// always moved smoothly (G_EX_COMPONENT_INTERPOLATE, the rest RT64's own): the weapon moves with the camera it is drawn
-// by. A camera cut's frame leaves it out, so the weapon is at the new shot at once, with the camera (turok_frame_end).
-// weapon_end does nothing unless weapon_begin wrote its group.
+// always moved smoothly (G_EX_COMPONENT_INTERPOLATE, the rest RT64's own), and as the camera sees them
+// (G_EX_GROUP_FOLLOWS_VIEW, runtime-patches' rt64-11): moved in the world, the weapon came nearer and lower between two
+// of the game's frames, and its parts slid against each other, the more the faster the view turned. A camera cut's
+// frame leaves it out, so the weapon is at the new shot at once, with the camera (turok_frame_end). weapon_end does
+// nothing unless weapon_begin wrote its group.
 extern "C" void turok_weapon_begin(uint8_t* rdram) {
     if (weapon_open) {
         return;
@@ -728,7 +730,8 @@ extern "C" void turok_weapon_begin(uint8_t* rdram) {
                                  (1 << 17) |                                   // G_EX_ORDER_AUTO
                                  (kAuto << 20) |                               // aspect
                                  (kSkip << 22) |                               // texture coordinates
-                                 (kAuto << 24);                                // look-at
+                                 (kAuto << 24) |                               // look-at
+                                 (1 << 26);                                    // G_EX_GROUP_FOLLOWS_VIEW (rt64-11)
     Writer dl{ rdram, head };
     dl.enable();
     dl.cmd(0x6400000C, 0xFFFFFFFF); // gEXMatrixGroup(G_EX_ID_AUTO, ...): RT64 matches its matrices to the last frame's
